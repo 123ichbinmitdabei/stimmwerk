@@ -1,0 +1,25 @@
+{
+ "name": "Stimmwerk",
+ "short_name": "Stimmwerk",
+ "lang": "de",
+ "description": "Singen lernen mit Punkten für jeden Ton",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#08100b",
+ "theme_color": "#08100b",
+ "icons": [
+  {
+   "src": "symbol-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "symbol-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
