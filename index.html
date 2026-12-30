@@ -7120,7 +7120,9 @@ function aehnlich(a,b){if(a===b)return 1;const n=a.length,m=b.length;if(!n||!m)r
 /** Der Titel kommt im Text meistens vor. Klingt etwas Gehörtes fast genauso, war er gemeint: aus „Verdäch dich“ wird „Verdächtig“. Nur bei Titeln, die lang genug sind, und nur, wenn es mehrmals vorkommt. */
 function titelEinsetzen(zeilen,titel){
   const roh=String(titel||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim(),tw=roh.split(/\s+/).filter(w=>/\p{L}/u.test(w)),kern=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,''),ziel=tw.map(kern).join('');if(ziel.length<8||tw.length>4)return zeilen;
-  const alle=[],funde=[];zeilen.forEach((z,i)=>{const w=z[2].split(' ');for(let a=0;a<w.length;a++)for(let n=Math.max(1,tw.length-1);n<=tw.length+1&&a+n<=w.length;n++){const s=aehnlich(w.slice(a,a+n).map(kern).join(''),ziel);if(s>=.7)alle.push({i,a,n,s})}});
+  const alle=[],funde=[];zeilen.forEach((z,i)=>{const w=z[2].split(' ');for(let a=0;a<w.length;a++)for(let n=Math.max(1,tw.length-1);n<=tw.length+1&&a+n<=w.length;n++){const h=w.slice(a,a+n).map(kern),s=aehnlich(h.join(''),ziel);
+    // Bei gleich vielen Wörtern muss jedes seinem Gegenstück ähneln, sonst wenigstens der Anfang stimmen. „Fancy Pants“ ist nicht „Mr. Fancy Pants“.
+    if(s>=.7&&(n===tw.length?h.every((q,k)=>aehnlich(q,kern(tw[k]))>=.5):h.join('')[0]===ziel[0]&&Math.abs(h.join('').length-ziel.length)<4))alle.push({i,a,n,s})}});
   for(const f of alle.sort((p,q)=>q.s-p.s))if(!funde.some(g=>g.i===f.i&&f.a<g.a+g.n&&g.a<f.a+f.n))funde.push(f);funde.sort((p,q)=>p.i-q.i||p.a-q.a);
   if(funde.length<2||!funde.some(f=>f.s<1))return zeilen;const aus=zeilen.map(z=>[...z]);
   for(const f of funde.reverse())if(f.s<1){const w=aus[f.i][2].split(' '),alt=w.slice(f.a,f.a+f.n),ende=/[^\p{L}\p{N}]*$/u.exec(alt[alt.length-1])[0],neu=tw.map(x=>x.replace(/[^\p{L}\p{N}’'-]/gu,''));if(/^\p{Ll}/u.test(alt[0])&&tw.length>1)neu[0]=neu[0].toLowerCase();neu[neu.length-1]+=ende;w.splice(f.a,f.n,...neu);aus[f.i][2]=w.join(' ')}

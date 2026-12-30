@@ -139,12 +139,13 @@ function melbild(x){
 const PLATZ=200;
 const VORHER=50361,SOT=50258,DE=50261,EN=50259,TRANS=50359,EOT=50257,STUMM=50362,OHNEZEIT=50363,ZEIT=50364;
 /** Ein Stück von höchstens 29 Sekunden aufschreiben. Liefert Text mit Zeiten. */
-async function schreibe(enc,dec,worte,x,sprache,sperr,groesse=[6,512],hinweis=[]){
+async function schreibe(enc,dec,worte,x,sprache,sperr,groesse=[6,512],hinweis=[],nurSprache=false){
   const [S,Z]=groesse;
   const k=await enc.run({mel:melbild(x)}),ck=k.n_layer_cross_k,cv=k.n_layer_cross_v;let sk,sv,pos;const leer=()=>{sk=new ort.Tensor('float32',new Float32Array(S*PLATZ*Z),[S,1,PLATZ,Z]);sv=new ort.Tensor('float32',new Float32Array(S*PLATZ*Z),[S,1,PLATZ,Z]);pos=0};leer();
   const schritt=async t=>{const a=await dec.run({tokens:new ort.Tensor('int64',BigInt64Array.from(t,BigInt),[1,t.length]),in_n_layer_self_k_cache:sk,in_n_layer_self_v_cache:sv,n_layer_cross_k:ck,n_layer_cross_v:cv,offset:new ort.Tensor('int64',BigInt64Array.of(BigInt(pos)),[1])});sk=a.out_n_layer_self_k_cache;sv=a.out_n_layer_self_v_cache;pos+=t.length;const d=a.logits.data;return d.subarray(d.length-51865)};
   let l=await schritt([SOT]),sp=sprache==='de'?DE:sprache==='en'?EN:0;if(!sp){sp=EN;for(let i=50259;i<50358;i++)if(l[i]>l[sp])sp=i}
   let fremd=0;{let s=0;const m=Math.max(...l.subarray(50257));fremd=Math.exp(l[STUMM]-m)}
+  if(nurSprache)return {sprache:sp===DE?'de':sp===EN?'en':''};
   // Mehrere Marken auf einmal nimmt das Modell nur ganz am Anfang.
   leer();l=await schritt(hinweis.length?[VORHER,...hinweis,SOT,sp,TRANS]:[SOT,sp,TRANS]);const aus=[],max=Math.min(PLATZ-12-hinweis.length,Math.ceil(x.length/16000*9)+20),ende=x.length/16000;let zeit=0,offen=true,log=0;
   for(let i=0;i<max;i++){
@@ -213,13 +214,15 @@ async function aufschreiben(ton16,stimme16,bereiche,sprache,gross,hinweis='',dre
   const vor=hinweis?marken(hinweis,worte):[];
   // Die Sprache wird am ganzen Lied bestimmt, nicht an jeder Stelle neu.
   const nimm=(x,a,z)=>x.subarray(Math.max(0,Math.floor((a-.25)*16000)),Math.min(x.length,Math.ceil((z+.3)*16000)));
-  if(!sprache&&bereiche.length>1){const l=[...bereiche].sort((p,q)=>q[1]-q[0]-p[1]+p[0]).slice(0,2);for(const [a,z] of l){const r=await schreibe(enc,dec,worte,nimm(stimme16||ton16,a,Math.min(z,a+12)),'',sperr,G1);if(r.sprache)st[r.sprache]=(st[r.sprache]||0)+z-a}sprache=Object.keys(st).sort((a,b)=>st[b]-st[a])[0]||''}
+  if(!sprache&&bereiche.length>1){const l=[...bereiche].sort((p,q)=>q[1]-q[0]-p[1]+p[0]).slice(0,2);for(const [a,z] of l){const r=await schreibe(enc,dec,worte,nimm(stimme16||ton16,a,Math.min(z,a+20)),'',sperr,G1,[],true);if(r.sprache)st[r.sprache]=(st[r.sprache]||0)+z-a}sprache=Object.keys(st).sort((a,b)=>st[b]-st[a])[0]||''}
   const laut=lautstaerke(stimme16||ton16,16000),halb=stimme16?ton16.map((v,i)=>(v+stimme16[i])/2):null;
   const lies=async(x,a,z)=>({...await schreibe(enc,dec,worte,nimm(x,a,z),sprache,sperr,G1,vor),ab:Math.max(0,a-.25),bis:z+.3});
   const wert=(r,a,z)=>(r.haengt?-9:0)+r.guete+Math.min(0,(r.stuecke.map(s=>s[2]).join(' ').length/(z-a)-2)*.4);
   const hoere=async(a,z)=>{
     // Dreimal hören: mit Musik, nur die Stimme und halb und halb. Jede Fassung verhört sich woanders, darum stimmen sie ab.
-    if(dreimal&&stimme16){const l=[await lies(ton16,a,z),await lies(stimme16,a,z),await lies(halb,a,z)],gut=l.filter(q=>!q.haengt).sort((p,q)=>wert(q,a,z)-wert(p,a,z));if(gut.length)return {...gut[0],stuecke:gut.length>2?stimmeAb(gut):gut[0].stuecke};return l[0]}
+    if(dreimal&&stimme16){const l=[await lies(ton16,a,z),await lies(stimme16,a,z)],worte1=l.map(q=>q.stuecke.map(s=>s[2]).join(' ').split(' ').map(kern).join(' '));
+      // Sind sich die ersten beiden einig, braucht es keine dritte.
+      if(worte1[0]!==worte1[1]||l[0].haengt)l.push(await lies(halb,a,z));const gut=l.filter(q=>!q.haengt).sort((p,q)=>wert(q,a,z)-wert(p,a,z));if(gut.length)return {...gut[0],stuecke:gut.length>2?stimmeAb(gut):gut[0].stuecke};return l[0]}
     // Sonst zweimal, und das sicherere Ergebnis gilt.
     const r=await lies(ton16,a,z);if(stimme16&&!(wert(r,a,z)>-.25)){const q=await lies(stimme16,a,z);if(wert(q,a,z)>wert(r,a,z))return q}return r;
   };
