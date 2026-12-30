@@ -159,6 +159,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 /* Große Schrift am Handy: das Menü in zwei Reihen, sonst bleiben die Wörter winzig */
 @media(max-width:820px){[data-schrift=gross] body:not(.voll):not(.leiste) nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}[data-schrift=gross] nav button{font-size:17px;min-height:52px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px}[data-schrift=gross] nav button svg{width:22px;height:22px}}
 @media(max-width:820px){[data-schrift=gross] .gruss{order:-2}[data-schrift=gross] .gruss .vogel{display:none}[data-schrift=gross] .loszeile{order:-1}[data-schrift=gross] body:not(.voll) .haupt{flex:1 0 100%;min-height:84px;font-size:var(--s2);font-weight:700}[data-schrift=gross] .gefuehrt .bild:has(>.riesig:only-child){display:none}}
+.live .zier{color:var(--gelb);font-weight:700}
 </style>
 </head>
 <body>
@@ -792,6 +793,12 @@ function zweiteStimme(a){
   });
 }
 
+/** Zweite Stimme zu einer Melodie, zu der es weder Akkorde noch Takte gibt: Terz oder Sexte darunter, immer in der Tonart. Auf dem letzten Ton jeder Zeile lieber ein ruhiger Klang. */
+function zweiteOhneAkkorde(noten){
+  const h=new Array(12).fill(0);for(const n of noten)if(n.art!=='f')h[((Math.round(n.m)%12)+12)%12]+=n.d;const D7=[0,2,4,5,7,9,11],k=Array.from({length:12},(_,i)=>[D7.reduce((s,x)=>s+h[(i+x)%12],0)+h[i]*.3+h[(i+7)%12]*.1,i]).sort((a,b)=>b[0]-a[0])[0][1],drin=new Set(D7.map(x=>(k+x)%12)),pc=m=>((m%12)+12)%12,harm=new Set([0,4,7,9].map(x=>(k+x)%12));let vor=null;
+  return noten.map((n,i)=>{if(n.art==='f')return {...n};const m=Math.round(n.m),ende=i===noten.length-1||noten[i+1].satz!==n.satz;let best=m-12,w=1e9;for(const d of [3,4,5,8,9]){const z=m-d;if(!drin.has(pc(z)))continue;const c=(d<5?0:d===5?.9:.7)+(ende&&!harm.has(pc(z))?.5:0)+(vor===null?0:Math.abs(z-vor)*.09);if(c<w){w=c;best=z}}vor=best;return {...n,m:best}});
+}
+
 /* ---------- Bewertung (reine Rechnung, ohne Bildschirm) ---------- */
 const STUFEN=[{name:'Einsteiger',cent:150,sagt:'Vorspiel kommt doppelt, viel Spielraum'},{name:'Leicht',cent:100,sagt:'Ein Halbton Spielraum'},{name:'Mittel',cent:60,sagt:'Gut hinhören'},{name:'Schwer',cent:35,sagt:'Etwas schneller, wenig Spielraum'},{name:'Profi',cent:22,sagt:'Schnell und ohne Zielbalken'}];
 /** Volle Punkte bis zu einem guten Drittel des erlaubten Abstands, beim doppelten Abstand 0. */
@@ -1248,7 +1255,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='7.2.2';
+const FASSUNG='7.3.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -4629,8 +4636,8 @@ function ansage(lauf,t,stufe){
 }
 
 /* ---------- Belohnungen und Auswertung über die Zeit ---------- */
-const WERTE={ton:'Ton treffen',halten:'Ton halten',takt:'Einsatz',atem:'Atem',ausdruck:'Laut und leise',ohr:'Gehör'};
-const SCHWACH={ton:['einton','treppchen','dreiklang'],halten:['langton','hopser'],takt:['viertel','achtel','pause'],atem:['atem','bogen'],ausdruck:['lautleise','welle'],ohr:['hoeren','gleich','merken']};
+const WERTE={ton:'Ton treffen',halten:'Ton halten',takt:'Einsatz',atem:'Atem',ausdruck:'Laut und leise',ohr:'Gehör',natur:'Natürlich singen'};
+const SCHWACH={ton:['einton','treppchen','dreiklang'],halten:['langton','hopser'],takt:['viertel','achtel','pause'],atem:['atem','bogen'],ausdruck:['lautleise','welle'],ohr:['hoeren','gleich','merken'],natur:['langton','ausklang']};
 const RAENGE=[[0,'Samen'],[60,'Keimling'],[180,'Setzling'],[400,'Junger Baum'],[800,'Birke'],[1400,'Linde'],[2200,'Buche'],[3300,'Alte Eiche'],[5000,'Mammutbaum'],[8000,'Ganzer Wald']];
 const rang=xp=>{let i=0;while(i<RAENGE.length-1&&xp>=RAENGE[i+1][0])i++;return {nr:i,name:RAENGE[i][1],ab:RAENGE[i][0],bis:RAENGE[i+1]?RAENGE[i+1][0]:null}};
 const trainingstage=()=>[...new Set(S.sitzungen.map(x=>x.d))].sort();
@@ -4640,7 +4647,7 @@ function folge(){
   while(t.has(tagText(d))){n++;d.setDate(d.getDate()-1)}
   return n;
 }
-const wochennr=()=>{const t=trainingstage();return t.length?Math.floor((Date.parse(heute())-Date.parse(t[0]))/(7*864e5)+1e-3):0};
+const wochennr=()=>{const t=trainingstage();return t.length?Math.max(0,Math.floor((Date.parse(heute())-Date.parse(t[0]))/(7*864e5)+1e-3)):0};
 function koennen(l=S.sitzungen,n=8){const w={};for(const k in WERTE){const v=l.filter(x=>x.werte&&x.werte[k]!=null).slice(-n).map(x=>x.werte[k]);w[k]=v.length?mittel(v):null}return w}
 const bestes=id=>S.sitzungen.reduce((m,x)=>x.id===id?Math.max(m,x.punkte||0):m,0);
 const MEDAILLEN=[
@@ -4711,6 +4718,7 @@ function rat(r){
     takt:[r.versatz>0?'Du setzt etwas zu spät ein. Atme schon vor dem Einsatz ein.':'Du setzt etwas zu früh ein. Wipp mit dem Fuß mit und warte auf den Schlag.','viertel'],
     atem:['Die Luft geht früh aus. Hol an den Satzenden bewusst Luft.','atem'],
     ausdruck:['Alles ist ähnlich laut. Sing die Strophe leiser und gib im Refrain mehr.','lautleise'],
+    natur:['Lass lange Töne am Ende leiser werden und geh auch mal von unten in einen Ton hinein. Übertreib es ruhig zuerst.','ausklang'],
     ohr:['Lass dir die Töne ruhig zweimal vorspielen, bevor du antwortest.','hoeren']}[k];
 }
 /* Drei Trainer mit eigener Art. Sie begrüßen, sagen an und bewerten. */
@@ -4904,6 +4912,10 @@ async function spiele(a,o){
     haltab=t;lauf.halt=n.t-.02;for(const f of lauf.rahmen)if(f.z>=n.t-.35)f.z=n.t-.36;Klang.verklinge();lauf.ruf={neu:true,t:t+60,text:'',q:0};
   };
   let nr=0,letztePunkte=0,letzterSatz=-1,taub=0;
+  // Zählt „Natürlich singen“ mit, sagt ein kurzes Wort neben den Punkten sofort, was gelungen ist.
+  const natur=!a.vor.length&&!o.rollen&&!a.blind&&a.noten.filter(n=>n.art==='n').length>12;let zier=0,zierBis=0;
+  const schmuck=(t,T)=>{let n=null,i=zier;while(i<a.noten.length&&a.noten[i].t+a.noten[i].d+.3<T)n=a.noten[i++];if(!n)return;zier=i;if(n.art!=='n'||n.bis!=null||n.d<.28)return;const x=verzierungen(n,lauf.inNotenzeit(n.t-.3),mass.oktave,a.noten[i-2],a.noten[i]);
+    const w=x&&(x.vibrato?'Vibrato':x.ab?'Schön abfallen lassen':x.an?'Schön angeschliffen':x.lang>.75?'Lang gehalten':'');if(w){serie.textContent=w;serie.className='zier';zierBis=t+1.6}};
   (function mal(){
     const t=jetzt();
     // Hing nur das Bild, kommt der Ton im nächsten Augenblick nach. Darum erst nach einigen Bildern aufgeben.
@@ -4913,8 +4925,9 @@ async function spiele(a,o){
     if(++nr%6===0){
       if(lauf.halt==null&&o.neuplan&&a.plan&&!a.fest&&!chor.length)passeAn(T);
       lauf.pruefeSatz(t,mass);
-      if(lauf.satzFertig!==letzterSatz){letzterSatz=lauf.satzFertig;letztePunkte=Math.round(lauf.stand/10)*10;punkte.textContent=zahl(letztePunkte);serie.textContent=lauf.serie>=2?`Serie ${lauf.serie}`:'';lauf.besteSerie=Math.max(lauf.besteSerie||0,lauf.serie)}
+      if(lauf.satzFertig!==letzterSatz){letzterSatz=lauf.satzFertig;letztePunkte=Math.round(lauf.stand/10)*10;punkte.textContent=zahl(letztePunkte);if(!zierBis)serie.textContent=lauf.serie>=2?`Serie ${lauf.serie}`:'';lauf.besteSerie=Math.max(lauf.besteSerie||0,lauf.serie)}
       if(a.ausdruck)lerneMitte(lauf);
+      if(natur&&S.profil.natuerlich&&!o.ohnePunkte){schmuck(t,T);if(zierBis&&t>zierBis){zierBis=0;serie.className='';serie.textContent=lauf.serie>=2?`Serie ${lauf.serie}`:''}}
       const hoert=a.vor.some(n=>T>=n.t-.2&&T<n.t+n.d)||T<0;let [n,w,ri]=ansage(lauf,t,o.stufe);
       if(a.ausdruck&&w==='Passt'){const f=lauf.rahmen[lauf.rahmen.length-1],z=lauf.stelle(f),x=lauf.zielBei(z),u=x&&!x.weich?kraftBei(x,z)-lautwert(f.pegel,lauf.lautmitte):0;if(Math.abs(u)>.24)w=u>0?'Lauter':'Leiser'}
       ton.textContent=n;v.classList.toggle('singt',hoert&&a.vor.length>0||!!n);TV.takt(lauf,T);
@@ -4930,9 +4943,10 @@ async function spiele(a,o){
     const m=Mikro.mitschnitt,ab0=m&&(m.ab||0)/Mikro.rate+Mikro.versatz-D.geraet.verzug/1000,schnitt=m&&{teile:schnitte.length?ohneWarten(m.teile,schnitte.map(x=>x.map(z=>Math.round((z-ab0)*Mikro.rate)))):m.teile,rate:Mikro.rate,ganz:m.ganz,grund:a.grund-(a.tonart||0),grundAbs:a.grund,ab:ab0-(schnitte.length?beginn0:lauf.beginn||t0),band,instrumente:spieler,musik:o.musik||null,dauer:a.ende,id:o.lied,kennung:a.kennung&&[a.grund,(a.schlag||0).toFixed(4),a.ende.toFixed(1)].join(),noten:a.noten,plan:a.plan,schlag:a.schlag};
     if(!lauf.rahmen.some(f=>f.pegel>D.geraet.schwelle)){if(o.stillErlaubt){verlasse();o.fertig(null,lauf,null);return}o.raus();melde('Ich habe nichts gehört. Ist das Mikrofon an?');return}
     Mikro.lernePegel(lauf.rahmen);
-    const alle=lauf.inNotenzeit(),r=bewerteNoten(a.noten,alle,mass);
+    const alle=lauf.inNotenzeit();let r=bewerteNoten(a.noten,alle,mass);
     if(a.noten.length>30&&!r.werte.ausdruck){const f=bewerteFrei(alle,mass);if(f){r.werte.ausdruck=f.werte.ausdruck;r.werte.atem=f.werte.atem}}
     const fein=a.noten.length>7&&feinheiten(a.noten,alle,mass.oktave);if(fein)r.fein=fein;
+    if(natur){lauf.natur=werteNatuerlich(a.noten,alle,mass.oktave);if(lauf.natur&&S.profil.natuerlich)r=mitNatur(r,lauf.natur)}
     if(a.plan&&!a.fest&&!o.rollen&&o.lied&&r.punkte>2500)lauf.atemlehre=lerneAtem(S.profil,a.kennungAtem,a.noten,alle,D.geraet.schwelle);
     if(o.lied&&!o.rollen&&!o.ton&&a.lageId&&r.punkte>1200)lauf.lage=lerneLage(S.profil,a,alle,a.tonart);
     if(a.ausdruck&&!o.rollen){const x=messeAusdruck(a.noten,alle);if(x){lauf.ausdruckswert=x;r.werte.ausdruck=x.q*100;if(!a.ausdruckLied){r.punkte=Math.round((r.punkte*.4+x.q*6000)/10)*10;r.sterne=sterne(r.punkte)}}}
@@ -5002,8 +5016,9 @@ function ergebnis(titel,r,lohn,o={}){
     o.lauf&&o.lauf.lage&&el('section.eng',el('h3','Deine Tonlage'),el('p',lageSatz(o.lauf.lage))),
     o.lauf&&o.lauf.ausdruckswert&&el('section.eng',el('h3','Laut und leise'),el('p',ausdruckSatz(o.lauf.ausdruckswert))),
     schwer&&schonHinweis(schwer),
+    o.lauf&&o.lauf.natur&&naturKasten(o.lauf.natur,r),
     r.fein&&el('section.eng',el('h3','Unter der Lupe'),el('dl.lupe',feinText(r.fein).flatMap(([a,b])=>[el('dt',a),el('dd',b)]))),
-    schwach.length>0&&el('section.eng',el('h3','Hier lohnt sich Üben'),el('ul.liste',schwach.map(x=>el('li',el('div.reihe.ohne',el('span',`${x.t}`,el('span.leise',`  ${Math.round(x.q*100)} %`)),el('div.zeile',o.zeile&&knopf('Zeile üben',()=>o.zeile(x.nr)),!S.gast&&knopf('Mit deiner Stimme üben',()=>eigeneStimme(titel,o.lauf.noten.filter(n=>n.satz===x.nr),()=>gehe(...(o.zurueck||['wieder']))))))))))));
+    schwach.length>0&&el('section.eng',el('h3','Hier lohnt sich Üben'),el('ul.liste',schwach.map(x=>el('li',el('div.reihe.ohne',el('span',`${x.t}`,el('span.leise',`  ${Math.round(x.q*100)} %`)),el('div.zeile',o.zeile&&knopf('Zeile üben',()=>o.zeile(x.nr)),!S.gast&&knopf('Mit deiner Stimme üben',()=>eigeneStimme(titel,o.lauf.noten.filter(n=>n.satz===x.nr),()=>gehe(...(o.zurueck||['wieder'])),o.wieder))))))))));
 }
 function atemSeite(u){
   const alt=S.sitzungen.filter(x=>x.id==='atem').map(x=>x.sek||0),best=Math.max(0,...alt),ziel=Math.max(10,Math.ceil(best+1));
@@ -5227,6 +5242,7 @@ SEITEN.lied=id=>{
     el('div.kopf',el('div.eng',el('h1',l.titel),l.kuenstler&&el('p.leise',l.kuenstler)),zurueckKnopf('Alle Lieder','singen','kara')),l.hinweis&&el('p.gross',l.hinweis),
     el('div.zeile',knopf('Mit KaraFun singen',()=>karaSingen(l,'sing'),'.haupt'),knopf(l.melodie?'Melodie neu abhören':'Melodie abhören',()=>gehe('abhoeren',id)),hatNoten(l)&&knopf('Ohne KaraFun üben',()=>stueckAusKara(l)),knopf('In die Warteschlange',()=>{D.schlange.push({lied:id,wer:S.name||'Ich'});sichere();melde('Steht in der Warteschlange der Party.')})),
     el('p.leise',hatNoten(l)?'Dieses Lied hat Noten. Du bekommst Punkte für jeden Ton.':'Noch ohne Noten: Die App misst nur, wie sauber und ruhig du singst. Mit „Melodie abhören“ lernt sie die Töne.'),
+    hatNoten(l)&&el('div.eng',el('h3','Was singst du?'),auswahl([['','Die Melodie'],['zweite','Die zweite Stimme darunter']],l.stimme||'',w=>{if(w)l.stimme=w;else delete l.stimme;sichere()}),el('p.klein.leise','Die Melodie singt dann die Leitstimme von KaraFun oder jemand anderes. Die zweite Stimme sucht Stimmwerk aus den Noten, ein Vorschlag, der nicht immer die Stimme der Aufnahme trifft.')),
     !kfSteuer()&&el('div.zeile',el('span.leise','Mit der Nummer aus KaraFun startet das Lied von selbst.'),knopf('Nummer eintragen',()=>gehe('kffern'))),
     el('div.eng',el('h3','Schwierigkeit'),stufenwahl(st,w=>{S.profil.stufeLied=w;sichere()})),
     el('div.zwei',
@@ -5295,7 +5311,7 @@ async function karaSingen(l,art,o={}){
   let weg=false;raeumeAuf=()=>{weg=true;Mikro.stop()};
   try{await Klang.wecke();await Mikro.start()}catch(e){if(!weg){zurueck();melde(e.message)}return}if(weg){Mikro.stop();return}
   let a={noten:[]};const mitNoten=art!=='hoeren'&&hatNoten(l);
-  if(mitNoten){const n=l.noten?liesNotendatei(l.noten).noten:l.melodie,s=100/l.tempo;a={noten:n.map(x=>({...x,t:x.t*s,d:x.d*s,m:x.m+l.tonart}))}}
+  if(mitNoten){const n=l.noten?liesNotendatei(l.noten).noten:l.melodie,s=100/l.tempo;a={noten:n.map(x=>({...x,t:x.t*s,d:x.d*s,m:x.m+l.tonart}))};if(l.stimme==='zweite'&&!o.namen)a.noten=zweiteOhneAkkorde(a.noten)}
   if(mitNoten)a.atem=merkeAtem(a.noten);const lauf=new Lauf(a,null);lauf.warteAufTon=mitNoten;
   const cv=el('canvas.bahn',{role:'img','aria-label':'Verlauf deiner Stimme'}),bahn=new Bahn(cv,lauf),ton=el('div.tonname','–'),wort=el('div.wort'),z1=el('p.zeile1'),z2=el('p.zeile2');
   let wartet=aufBox,fern=pc,geht=false,meldung='',tippt=false,kfWarten=null;let bild=0,schmal=false,warten=mitNoten,zeile=-1,tn=null,neueZeiten=[];
@@ -5374,14 +5390,14 @@ async function karaSingen(l,art,o={}){
     }
     if(spieler){const e=jetzt(),r=spieler.map((_,i)=>{const f=lauf.rahmen.filter(x=>{let w=0;for(const [t,k] of wechsel){if(x.t>=t)w=k}return w===i&&x.t<e});return bewerteFrei(f,mass)});verlasse();o.fertig(r,dauer);return}
     let r;
-    if(mitNoten&&lauf.beginn!==null){const alle=lauf.inNotenzeit(),v=richteAus(a.noten,alle,mass);lauf.schub+=v;r=bewerteNoten(a.noten,lauf.inNotenzeit(),mass);const f=bewerteFrei(alle,mass);if(f){r.werte.ausdruck=f.werte.ausdruck;r.werte.atem=f.werte.atem}}
+    if(mitNoten&&lauf.beginn!==null){const alle=lauf.inNotenzeit(),v=richteAus(a.noten,alle,mass);lauf.schub+=v;r=bewerteNoten(a.noten,lauf.inNotenzeit(),mass);const f=bewerteFrei(alle,mass);if(f){r.werte.ausdruck=f.werte.ausdruck;r.werte.atem=f.werte.atem}lauf.natur=werteNatuerlich(a.noten,lauf.inNotenzeit(),mass.oktave);if(lauf.natur&&p.natuerlich)r=mitNatur(r,lauf.natur)}
     else r=bewerteFrei(lauf.rahmen,mass);
     if(!r){verlasse();zurueck();melde('Ich habe weniger als acht Sekunden Gesang gehört. Prüf unter „Ich“ das Mikrofon.');return}
     if(o.danach){verlasse();o.danach(r,dauer);return}
     let zusatz=null;
     if(r.frei){const oben=r.hoechster-p.hoch,unten=p.tief-r.tiefster;
       zusatz=el('p.leise',p.umfangGemessen&&(oben>1)!==(unten>1)?`Das Lied geht über deinen Umfang hinaus. Stell die Tonart in KaraFun um ${mitVorzeichen(klemme(l.tonart+(oben>1?-Math.ceil(oben):Math.ceil(unten)),-6,6))} ein.`:'Ohne Noten kenne ich die Melodie nicht. Gemessen ist, wie sauber und ruhig du klingst.')}
-    ergebnis(l.titel,r,merke({typ:'lied',id:l.id,kara:true,stufe:st,...r},dauer),{lauf:mitNoten?lauf:null,nochmal:()=>karaSingen(l,'sing'),zurueck:['lied',l.id],zusatz});
+    ergebnis(l.titel,r,merke({typ:'lied',id:l.id,kara:true,zweite:l.stimme==='zweite'||undefined,stufe:st,...r},dauer),{lauf:mitNoten?lauf:null,nochmal:()=>karaSingen(l,'sing'),zurueck:['lied',l.id],zusatz});
   }
 }
 
@@ -5527,7 +5543,7 @@ const kurzTag=t=>`${Number(t.slice(8))}.${Number(t.slice(5,7))}.`;
 SEITEN.werte=(teil='blick')=>{
   const l=S.sitzungen;
   if(!l.length)return el('div.start',vogel(coachVogel(),'riesig'),el('div.stapel',el('h1','Auswertung'),el('p.gross','Sing eine Übung, danach stehen hier deine Stärken, deine schwierigen Töne und wie du dich verbesserst.'),el('div',knopf('Training starten',()=>gehe('heute'),'.haupt'))));
-  const h=el('div.stapel'),teile={blick:'Überblick',zeit:'Verlauf',toene:'Töne',technik:'Technik',lieder:'Lieder',tipps:'Tipps'},bau={blick:werteBlick,zeit:werteZeit,toene:werteToene,technik:werteTechnik,lieder:werteLieder,tipps:werteTipps};
+  const h=el('div.stapel'),teile={blick:'Überblick',zeit:'Verlauf',toene:'Töne',technik:'Technik',lieder:'Lieder',weg:'Übeweg',tipps:'Tipps'},bau={blick:werteBlick,zeit:werteZeit,toene:werteToene,technik:werteTechnik,lieder:werteLieder,weg:werteWeg,tipps:werteTipps};
   const zeig=w=>{ort=['werte',w];h.replaceChildren(...bau[w](l).filter(Boolean))};zeig(teil);
   return el('div.stapel',kopfzeile('Auswertung',knopf('Dein Stimmjahr',()=>gehe('jahr')),knopf('Monatsbrief',()=>gehe('brief')),knopf('Stimmtagebuch',()=>gehe('tagebuch'))),auswahl(Object.entries(teile),teil,zeig),h);
 };
@@ -5579,11 +5595,12 @@ const TIPPS={
   takt:['Pünktlich einsetzen',['Atme im Takt ein, einen Schlag vor deinem Einsatz.','Wipp mit dem Fuß, nicht mit dem Kopf.','Sprich den Text erst rhythmisch, dann sing ihn.']],
   atem:['Länger Luft haben',['Plan vor dem Lied, wo du atmest. Satzenden sind am besten.','Atme durch die Nase ein, wenn Zeit ist, sonst schnell durch den Mund.','Lass am Anfang eines Satzes nicht die ganze Luft raus.']],
   ausdruck:['Laut und leise',['Strophe erzählen, Refrain singen.','Geh bei lauten Stellen etwas vom Mikrofon weg, bei leisen näher ran.','Such dir ein Wort pro Zeile, das wichtig ist, und betone nur das.']],
+  natur:['Natürlich singen',['Lass den letzten Ton einer Zeile locker schwingen, nicht drücken.','Geh bei einem gefühlvollen Wort von etwas tiefer in den Ton hinein.','Sing eine Strophe leise und den Refrain laut.']],
   ohr:['Besser hören',['Sing die Töne nach, bevor du antwortest.','Hör dir Lieder an und achte nur auf den Bass.','Lieber fünf Minuten täglich als eine Stunde am Sonntag.']]};
 function werteTipps(l){
   const k=koennen(),r=Object.entries(k).filter(x=>x[1]!=null).sort((a,b)=>a[1]-b[1]),n=mittel(l.slice(-20).filter(x=>x.neigung!=null).map(x=>x.neigung));
   return [n!=null&&Math.abs(n)>12&&el('p.gross',`In den letzten Durchgängen warst du im Schnitt ${Math.abs(Math.round(n))} Cent zu ${n<0?'tief':'hoch'}.`),
-    ...r.slice(0,3).map(([w,v],i)=>el('section.tipp',vogel({ton:'ton',halten:'luft',takt:'takt',atem:'luft',ausdruck:'gefuehl',ohr:'ohr'}[w],'gross'),el('div.eng',el('h2',`${TIPPS[w][0]}, zurzeit ${Math.round(v)} %`),el('ul.punkteliste',TIPPS[w][1].map(t=>el('li',t))),el('div.zeile',SCHWACH[w].slice(0,2).map((u,j)=>knopf(`Üben: ${uebung(u).name}`,()=>gehe('uebung',u),i===0&&j===0?'.haupt':'')))))),
+    ...r.slice(0,3).map(([w,v],i)=>el('section.tipp',vogel({ton:'ton',halten:'luft',takt:'takt',atem:'luft',ausdruck:'gefuehl',ohr:'ohr',natur:'gefuehl'}[w],'gross'),el('div.eng',el('h2',`${TIPPS[w][0]}, zurzeit ${Math.round(v)} %`),el('ul.punkteliste',TIPPS[w][1].map(t=>el('li',t))),el('div.zeile',SCHWACH[w].slice(0,2).map((u,j)=>knopf(`Üben: ${uebung(u).name}`,()=>gehe('uebung',u),i===0&&j===0?'.haupt':'')))))),
     el('p.leise','Zwei Dinge gelten immer: Trink über den Tag verteilt Wasser. Und wenn es wehtut oder kratzt, ist Pause.')];
 }
 
@@ -5614,13 +5631,14 @@ function einstellungen(){
     try{const roh=JSON.parse(await d.text()),neu=pruefeStand(roh),alt=D,altS=stueckliste;
       // Die Datei von der Box kommt ohne deren Messwerte. Dann bleiben die von diesem Gerät.
       if(!roh.geraet)neu.geraet=D.geraet;if(Array.isArray(roh.stuecke)){stueckliste=[...roh.stuecke.filter(x=>!altS.some(y=>y.id===x.id)),...altS];await sichereStuecke()}delete neu.stuecke;D=neu;waehlePerson(D.aktiv);sichere();gehe('ich','einst');rueckgaengig('Sicherung geladen.',async()=>{D=alt;stueckliste=altS;await sichereStuecke();waehlePerson(D.aktiv);sichere();gehe('ich','einst')})}catch(e){melde(e instanceof SyntaxError?'Das ist keine Stimmwerk-Sicherung.':e.message)}}});
-  const sicherung=()=>{const n=`Stimmwerk-Sicherung ${heute()}.json`,t=JSON.stringify({...D,geraet:{...D.geraet,box:undefined},stuecke:stueckliste});if(G){G.dateiSpeichern(n,t);return}const a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'application/json'})),download:n});a.click()};
+  const sicherung=()=>{const n=`Stimmwerk-Sicherung ${heute()}.json`,t=JSON.stringify({...D,geraet:{...D.geraet,box:undefined,auftraege:undefined,abdruecke:undefined,weg:undefined},stuecke:stueckliste});if(G){G.dateiSpeichern(n,t);return}const a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'application/json'})),download:n});a.click()};
   return [el('div.zwei',el('section.stapel',
       textgroesse(),w('Schrift in Menüs und auf Knöpfen',[[1,'Normal'],[1.2,'Groß'],[1.45,'Sehr groß'],[1.75,'Riesig']],g.schriftgroesse,x=>{g.schriftgroesse=x;zeigeGroesse()}),
       w('Dein Trainer',[['ada','Ada, munter'],['konrad','Konrad, ruhig'],['siggi','Siggi, streng']],p.trainer,x=>{p.trainer=x;Stimme.sprich(coach().hallo(''))}),
       w('Trainer spricht',[[true,'Ja'],[false,'Nein']],p.sprechen,x=>p.sprechen=x),w('Pausen vorschlagen',[[true,'Ja'],[false,'Nein']],p.schonen!==false,x=>p.schonen=x),
       w('Hörmodus',[[false,'Aus'],[true,'An']],g.hoermodus,x=>Hoer.schalte(x),'Alles wird vorgelesen, bedient wird mit Wischen und Tippen, ohne hinzusehen. Von überall geht es auch so: einen Finger drei Sekunden liegen lassen.'),
       w('Übungszeit am Tag',[[10,'10 Minuten'],[15,'15 Minuten'],[25,'25 Minuten']],p.minuten,x=>p.minuten=x),
+      w('Was zählt beim Singen?',[[false,'Nur die Melodie'],[true,'Natürlich singen']],!!p.natuerlich,x=>p.natuerlich=x,'„Natürlich singen“ zählt auch Vibrato, Anschleifen, Abfallenlassen, lange Töne und Lautstärke mit.'),
       w('Andere Oktave erlaubt?',[[true,'Ja'],[false,'Nein']],p.oktave,x=>p.oktave=x,'Mit „Ja“ darfst du ein Lied eine Oktave tiefer oder höher singen.'),
       w('Leiste über KaraFun',[[true,'Oben'],[false,'Unten']],g.leisteOben,x=>g.leisteOben=x),
       G&&w('Fernseher als Bühne',[[true,'An'],[false,'Aus']],g.tv,x=>{g.tv=x;G.tvErlaubt(x)},`Steckt ein Fernseher am HDMI-Anschluss, zeigt er Noten und Text groß. ${TV.da()?'Gerade verbunden.':'Gerade ist keiner verbunden.'}`),
@@ -6520,7 +6538,7 @@ function silbenToene(r,anzahl){
   for(let k=0;k<K;k++){const neu=new Float32Array(N+1).fill(1e9),w=new Int32Array(N+1);for(let b=(k+1)*4;b<=N-(K-k-1)*4;b++){for(let a=Math.max(k*4,b-max);a<=b-4;a++){if(vor[a]>1e8)continue;const x=vor[a]+kosten(a,b)+g[a];if(x<neu[b]){neu[b]=x;w[b]=a}}}wege.push(w);vor=neu}
   if(vor[N]>1e8)return [];const l=[];let b=N;for(let k=K-1;k>=0;k--){const a=wege[k][b],f=r.slice(a,b);let i=0,j=f.length-1;while(i<j&&f[i].m===null)i++;while(j>i&&f[j].m===null)j--;const h=f.slice(i,j+1).filter(x=>x.m!==null).map(x=>x.m);
     // Der Kern des Tons zählt, nicht das Anschleifen am Anfang und das Loslassen am Ende.
-    const kern=h.length>6?h.slice(Math.floor(h.length*.25),Math.ceil(h.length*.85)):h;l.unshift({t:f[i].t-hop/2,d:Math.max(.08,(j-i+1)*hop-.01),m:h.length?Math.round(quantil(kern,.5)):null,roh:h.length?quantil(kern,.5):null});b=a}
+    const kern=h.length>6?h.slice(Math.floor(h.length*.25),Math.ceil(h.length*.85)):h;l.unshift({t:f[i].t-hop/2,d:Math.max(.08,(j-i+1)*hop-.01),m:h.length?Math.round(quantil(kern,.5)):null,roh:h.length?quantil(kern,.5):null,kern:h.length?kern:null});b=a}
   l.forEach((n,i)=>{if(n.m===null)n.m=(l[i-1]&&l[i-1].m)??(l.find(x=>x.m!==null)||{m:60}).m});return l;
 }
 async function hoereSpur(x,rate,zeig){
@@ -6788,6 +6806,8 @@ function liedInfo(id){
 let funk=null;
 /** Öffnet die Tür von selbst, wenn Andre das so eingestellt hat. Direkt nach dem Einschalten fehlt oft noch das WLAN. */
 function funkVonSelbst(versuch=0){if(!G||funk||!D.geraet.funkauto)return;const r=JSON.parse(G.funkStart());if(!r.fehler){funk=r;if(ort[0]==='funk')gehe('funk')}else if(versuch<12)setTimeout(()=>funkVonSelbst(versuch+1),10000)}
+/** Öffnet die Tür, ohne auf die Seite zu wechseln. Liefert, ob es ging. */
+function funkOeffnen(){if(!G)return false;if(funk)return true;const r=JSON.parse(G.funkStart());if(r.fehler){melde(r.fehler);return false}funk=r;return true}
 const Funk={
   text(x){return String(x??'').replace(/[\u0000-\u0008\u000b-\u001f]/g,'').slice(0,20000)},
   kurz(x,n=80){return this.text(x).replace(/\s+/g,' ').trim().slice(0,n)},
@@ -7035,16 +7055,17 @@ function regler(o,was){
     vorspiel:was.lied&&el('div.eng',el('h3','Vorspiel und Zwischenspiele'),auswahl([[true,'An'],[false,'Aus']],p.vorspiel,s(w=>p.vorspiel=w))),
     atem:!was.musik&&el('div.eng',el('h3','Luft holen'),auswahl([['normal','Passt sich dir an'],['lang','Viel Luft'],['kurz','Lange Bögen']],p.atempausen,s(w=>p.atempausen=w)),el('p.klein.leise','Die Atemstellen richten sich nach Text und Melodie. Mit der Zeit lernt die App, wie lange dein Atem reicht.')),
     wartet:!was.musik&&el('div.eng',el('h3','Band wartet auf dich'),auswahl([[true,'An'],[false,'Aus']],p.bandwartet!==false,s(w=>p.bandwartet=w)),el('p.klein.leise','Setzt du nach dem Luftholen nicht ein, hält die Band an und kommt mit deinem ersten Ton wieder.')),
+    natur:el('div.eng',el('h3','Was zählt?'),auswahl([[false,'Nur die Melodie'],[true,'Natürlich singen']],!!p.natuerlich,s(w=>p.natuerlich=w)),el('p.klein.leise','Bei „Natürlich singen“ geben Vibrato, Anschleifen, Abfallenlassen, lange Töne und Lautstärke bis zu 1.500 Punkte. Die Melodie bleibt mit 8.500 das Wichtigste.')),
     zeigen:was.lied&&el('div.eng',el('h3','Laut und leise mitzeigen'),auswahl([[true,'An'],[false,'Aus']],!!p.ausdruckzeigen,s(w=>p.ausdruckzeigen=w)),el('p.klein.leise','Unter den Noten siehst du, wo du leise oder laut singen könntest, und wie laut du gerade bist. Das ist ein Vorschlag der App.')),
     lernt:!was.musik&&el('div.eng',el('h3','Tonlage lernt mit'),auswahl([[true,'An'],[false,'Aus']],p.tonlernen!==false,s(w=>p.tonlernen=w)),el('p.klein.leise','Waren Töne zu hoch oder zu tief, rückt das Lied beim nächsten Mal.')),
     pruefung:Textpruefung.kann()&&el('div.eng',el('h3','Text nach dem Singen prüfen'),auswahl([[false,'Aus'],[true,'An']],p.textpruefung,s(w=>p.textpruefung=w)),el('p.klein.leise','Danach hört die Box deine Aufnahme ab und zeigt, welche Wörter stimmten. Bleibt alles auf dem Gerät.')),
     text:textgroesse()};
 }
-const mehrRegler=r=>el('details',el('summary','Einzählen, Luft holen, Textgröße und mehr'),el('div.stapel',[r.zaehlen,r.atem,r.wartet,r.zeigen,r.lernt,r.vorspiel,r.laut,r.leit,r.pruefung,r.text].filter(Boolean)));
+const mehrRegler=r=>el('details',el('summary','Natürlich singen, Einzählen, Luft holen, Textgröße und mehr'),el('div.stapel',[r.natur,r.zaehlen,r.atem,r.wartet,r.zeigen,r.lernt,r.vorspiel,r.laut,r.leit,r.pruefung,r.text].filter(Boolean)));
 /** Mitten im Lied umstellen: Danach geht es mit Einzählen von vorn los. */
 function stellSeite(titel,o,was,los,raus){
   verlasse();document.body.className='';ort=['stellen'];const r=regler(o,was);
-  setze(el('div.stapel',el('div.kopf',el('h1',titel),el('div.zeile',knopf('Von vorn singen',los,'.haupt'),knopf('Zum Lied',raus))),el('div.zwei',el('section.stapel',[r.tempo,r.tonart,r.laut,r.leit,r.stil].filter(Boolean)),el('section.stapel',[r.strophen,r.zaehlen,r.atem,r.wartet,r.zeigen,r.lernt,r.vorspiel,r.pruefung,r.text].filter(Boolean)))));
+  setze(el('div.stapel',el('div.kopf',el('h1',titel),el('div.zeile',knopf('Von vorn singen',los,'.haupt'),knopf('Zum Lied',raus))),el('div.zwei',el('section.stapel',[r.tempo,r.tonart,r.laut,r.leit,r.stil].filter(Boolean)),el('section.stapel',[r.strophen,r.natur,r.zaehlen,r.atem,r.wartet,r.zeigen,r.lernt,r.vorspiel,r.pruefung,r.text].filter(Boolean)))));
 }
 /* Musikdateien: Tempo macht der Browser, die Tonlage entsteht, indem die Aufnahme mit falscher Abtastrate abgespielt und das Tempo zurückgerechnet wird. */
 function wavKopf(n,kanaele,rate){
@@ -7276,14 +7297,26 @@ function liedAusSpur(spur,zeilen,englisch,fuellen=true){
   aus.sort((p,q)=>p.t-q.t);{let v=null,i=-1;for(const n of aus){if(n.satz!==v){v=n.satz;i++}n.satz=i}}
   stimme12(aus);const m=quantil(aus.filter(n=>n.art==='n').map(n=>n.m),.5);aus.forEach(n=>{if(n.art==='f')n.m=m??60;else{while(n.m-m>14)n.m-=12;while(m-n.m>16)n.m+=12}});return aus;
 }
-/** Kaum eine Aufnahme steht genau auf 440 Hertz, und gesungen wird oft etwas daneben. Erst wird die Stimmung des Liedes gemessen, dann gewinnt bei Tönen zwischen zwei Tasten die, die im Lied öfter vorkommt. */
+/** Kaum eine Aufnahme steht genau auf 440 Hertz, und gesungen wird oft etwas daneben. Erst wird die Stimmung des Liedes gemessen. Danach entscheidet nicht jeder Ton für sich:
+    Töne außerhalb der Tonart brauchen deutliche Belege, und Zeilen mit demselben Text helfen einander, denn sie haben fast immer dieselbe Melodie. */
+const DUR=[0,2,4,5,7,9,11],TONWAHL={selten:.45,fremd:.2,gleich:.5};
 function stimme12(noten){
   const l=noten.filter(n=>n.art==='n'&&n.roh!=null);if(l.length>=12){
     let s=0,c=0;for(const n of l){const w=Math.min(1,n.d);s+=w*Math.sin(2*Math.PI*n.roh);c+=w*Math.cos(2*Math.PI*n.roh)}const g=l.reduce((q,n)=>q+Math.min(1,n.d),0),fest=Math.hypot(s,c)/g,schief=fest>.15?Math.atan2(s,c)/2/Math.PI:0;
     const h=new Array(12).fill(.03*g);for(const n of l){const q=n.roh-schief,r=Math.round(q);h[((r%12)+12)%12]+=Math.min(1,n.d)*Math.max(0,1-2*Math.abs(q-r))}const sum=h.reduce((a,b)=>a+b);
-    for(const n of l){const q=n.roh-schief;let best=1e9;for(const m of [Math.floor(q),Math.ceil(q)]){const k=Math.abs(q-m)-.12*Math.log(h[((m%12)+12)%12]/sum);if(k<best){best=k;n.m=m}}}
+    // Die Tonart, in die am meisten passt. Je klarer sie ist, desto mehr zählt sie.
+    const art=Array.from({length:12},(_,k)=>({k,q:DUR.reduce((a,x)=>a+h[(k+x)%12],0)/sum})).sort((a,b)=>b.q-a.q)[0],klar=klemme((art.q-.72)/.18,0,1),drin=new Set(DUR.map(x=>(art.k+x)%12));
+    const belege=n=>{const m0=Math.round(n.roh-schief)-2,e=[0,0,0,0,0],f=n.kern||[n.roh];for(let k=0;k<5;k++){let v=0;for(const x of f)v+=Math.min(1.5,Math.abs(x-schief-m0-k));e[k]=v/f.length}return {m0,e}};
+    for(const n of l)n.beleg=belege(n);
+    // Gleicher Text, gleich viele Silben: Die Belege der anderen Male zählen mit, verschoben um den Abstand der ganzen Zeile.
+    const zeilen=zeilenVon(noten).filter(z=>z.every(n=>n.beleg)&&z.length>=3),wort=z=>z.map(n=>n.txt).join('').toLowerCase().replace(/[^\p{L} ]/gu,'').trim();
+    const mit=new Map();for(const z of zeilen){const w=wort(z);if(w.length<8)continue;for(const y of zeilen){if(y===z||y.length!==z.length||aehnlich(w,wort(y))<.75)continue;const d=quantil(z.map((n,i)=>n.roh-y[i].roh),.5),v=Math.round(d);
+      if(z.filter((n,i)=>Math.abs(n.roh-y[i].roh-v)<1.3).length<z.length*.6)continue;z.forEach((n,i)=>{const a=mit.get(n)||[];a.push([y[i],v]);mit.set(n,a)})}}
+    for(const n of l){const {m0,e}=n.beleg,o=mit.get(n)||[];let best=1e9;for(let k=0;k<5;k++){const m=m0+k,q=((m%12)+12)%12;let v=e[k];
+      if(o.length){let x=0;for(const [y,d] of o){const i=m-d-y.beleg.m0;x+=i>=0&&i<5?y.beleg.e[i]:1.5}v=v*(1-TONWAHL.gleich)+x/o.length*TONWAHL.gleich}
+      v+=-TONWAHL.selten*Math.log(h[q]/sum)+(drin.has(q)?0:TONWAHL.fremd*klar);if(v<best){best=v;n.m=m}}}
   }
-  for(const n of noten)delete n.roh;
+  for(const n of noten){delete n.roh;delete n.kern;delete n.beleg}
 }
 /** Bringt gehörte Töne und erkannte Zeilen zusammen. Jeder Ton gehört zu der Zeile, in deren Zeit er am meisten liegt. */
 /** fuellen: Gesang ohne Text bekommt trotzdem Noten. Bringt jemand den Text selbst mit, stimmt er, und mehr als dort steht, soll nicht erscheinen. */
@@ -7973,13 +8006,13 @@ async function berichtige(schnitt,noten,zeig){
   for(let i=0;i<y.length;i++)y[i]*=.85/max*Math.min(1,i/F,(y.length-1-i)/F);return {x:y,rate:schnitt.rate,vor:ziel[0].t};
 }
 /** noten: die Töne einer Zeile in ihrer echten Höhe, Zeiten in Sekunden. */
-function eigeneStimme(titel,noten,raus){
+function eigeneStimme(titel,noten,raus,zu){
   const l=noten.filter(n=>n.art!=='f').map(n=>({a:n.t-noten[0].t,d:n.d,m:n.m,txt:n.txt})),e=l[l.length-1],len=e.a+e.d+.6,st=S.profil.stufeLied,punkte=[];
   const u=()=>({id:'eigen',name:titel,g:'ton',tu:'',bpm:60/TEMPO[st]/(S.profil.uebTempo||1)*.88,grund:0,bloecke:[{len,vor:len,h:0,n:l}]});
   const runde=stimme=>{
     const a=baueAblauf(u(),S.profil,st);
     spiele(a,{titel,hinweis:stimme?'Das bist du, nur mit getroffenen Tönen. Hör zu und sing es genauso nach.':'Hör dir die Zeile an und sing sie nach. Danach spiele ich dir deine eigene Stimme vor.',stufe:st,mitschnitt:true,textart:'voll',vogel:'ton',vorstimme:stimme,raus,
-      fertig:(r,lauf,schnitt)=>{punkte.push(r.punkte);merke({typ:'uebung',id:'eigen',stufe:st,...r},lauf.ende);zwischen(schnitt,lauf.noten,r)}});
+      fertig:(r,lauf,schnitt)=>{punkte.push(r.punkte);merke({typ:'uebung',id:'eigen',zu:zu||undefined,stufe:st,...r},lauf.ende);zwischen(schnitt,lauf.noten,r)}});
   };
   async function zwischen(schnitt,ziel,r){
     verlasse();document.body.className='';ort=['eigenstimme'];let weg=false,neu=null;raeumeAuf=()=>{weg=true;Klang.ruhe()};
@@ -8000,7 +8033,7 @@ async function eigeneStimmeWieder(){
   const [id,nr]=k.split('|'),i=Number(nr);let u;
   if(id.startsWith('buch:')){const l=LIEDERBUCH.find(x=>'buch:'+x.id===id),t=Math.floor(i/l.z.length),tx=[l.z.map(z=>z[1]),...(l.mehr||[])][t]||l.z.map(z=>z[1]);u=zeileAlsUebung({...l,z:l.z.map((z,j)=>[z[0],tx[j],z[2]])},i%l.z.length,0)}
   else{const q=await notenZu(id),n=q&&q.noten?mitText(id,q.noten):[];if(!n.some(x=>x.satz===i)){delete S.wieder[k];sichere();gehe('wieder');return}u=zeileAusNoten(q.titel,n,i,60)}
-  const s=60/u.bpm,b=u.bloecke[0],g=lege(b.n.map(n=>n.m),S.profil,0);eigeneStimme(u.name,b.n.map(n=>({t:n.a*s,d:n.d*s,m:n.m+g,txt:n.txt})),()=>gehe('wieder'));
+  const s=60/u.bpm,b=u.bloecke[0],g=lege(b.n.map(n=>n.m),S.profil,0);eigeneStimme(u.name,b.n.map(n=>({t:n.a*s,d:n.d*s,m:n.m+g,txt:n.txt})),()=>gehe('wieder'),id);
 }
 Object.assign(OBER,{eigenstimme:'ueben'});
 MEDAILLEN.push(['eigen5','Selbst gehört','An 5 Tagen mit der eigenen Stimme geübt',s=>new Set(s.filter(x=>x.id==='eigen').map(x=>x.d)).size>=5]);
@@ -8623,8 +8656,8 @@ function baueGemeinsam(l,grund,strophen){
 }
 const pruefzahl=a=>Math.round(a.ende*10)+a.noten.length;
 function liesEinladung(t){
-  const m=/^#?mit=([a-z0-9]+)\.(\d{1,2})\.(\d)\.([01])\.(\d+)$/i.exec(t||''),l=m&&liedBuch(m[1]);if(!l)return null;
-  const a=baueGemeinsam(l,Number(m[2]),Number(m[3]));return {l,a,wechsel:m[4]==='1',passt:pruefzahl(a)===Number(m[5])};
+  const m=/^#?mit=([a-z0-9]+)\.(\d{1,2})\.(\d)\.([01])\.(\d+)(?:\.(\d{1,3}(?:-\d{1,3}){3}-\d{2,5})\.(\d{6}))?$/i.exec(t||''),l=m&&liedBuch(m[1]);if(!l)return null;
+  const a=baueGemeinsam(l,Number(m[2]),Number(m[3]));return {l,a,wechsel:m[4]==='1',passt:pruefzahl(a)===Number(m[5]),box:m[6]?Runde.liesZusatz(m[6],m[7]):null};
 }
 /** Uhrzeit auf der eigenen Uhr der Seite für die nächste runde Zeit, mindestens `vorher` Sekunden entfernt. */
 const naechsteRunde=vorher=>{const ms=RUNDE_ALLE*1000,z=Math.ceil((Date.now()+vorher*1000)/ms)*ms;return jetzt()+(z-Date.now())/1000};
@@ -8649,15 +8682,15 @@ async function findeAnfang(sag,gilt){
 const rundenRollen=(wechsel,ich)=>wechsel?{rollen:i=>i%2===ich?0:1,namen:['Du','Die anderen']}:{};
 SEITEN.gemeinsam=(id='bruederchen')=>{
   const lieder=[...bekannteLieder()].sort((a,b)=>a.titel.localeCompare(b.titel,'de')),l=liedBuch(id)||lieder[0],wahl=el('select',{id:'gl',onchange:()=>gehe('gemeinsam',wahl.value)},[...new Set([l,...lieder])].map(x=>el('option',{value:x.id},x.titel)));wahl.value=l.id;
-  let strophen=1,wechsel=false,singt=true;const platz=el('div'),grund=legeLied(zerlege(l,0).mel.flatMap(m=>m.noten),S.profil,l.id);
-  const zeig=()=>{const a=baueGemeinsam(l,grund,strophen),t=`${HANDYSEITE}#mit=${l.id}.${grund}.${strophen}.${wechsel&&singt?1:0}.${pruefzahl(a)}`;platz.replaceChildren(qrBild(t));platz.dataset.link=t};zeig();
+  if(G)funkOeffnen();let strophen=1,wechsel=false,singt=true;const platz=el('div'),grund=legeLied(zerlege(l,0).mel.flatMap(m=>m.noten),S.profil,l.id);
+  const zeig=()=>{const a=baueGemeinsam(l,grund,strophen),t=`${HANDYSEITE}#mit=${l.id}.${grund}.${strophen}.${wechsel&&singt?1:0}.${pruefzahl(a)}${Runde.zusatz()}`;platz.replaceChildren(qrBild(t));platz.dataset.link=t};zeig();
   return el('div.stapel',kopfzeile('Jeder in sein eigenes Handy',zurueckKnopf('Party','party')),el('p.gross','Dieses Gerät spielt die Musik. Alle anderen singen in ihr eigenes Handy und bekommen eigene Punkte. Es dürfen so viele mitmachen, wie wollen.'),
     el('div.zwei',el('div.stapel',el('label.feld','Welches Lied?',wahl),el('div.eng',el('h3','Wie viel?'),auswahl([[1,'Eine Strophe'],[2,'Zwei Strophen'],[0,'Ganzes Lied']],1,w=>{strophen=w;zeig()})),el('div.eng',el('h3','Wer singt was?'),auswahl([[false,'Alle alles'],[true,'Dieses Gerät und die Handys im Wechsel']],false,w=>{wechsel=w;zeig()})),
         el('label.haken',el('input',{type:'checkbox',checked:true,onchange:e=>{singt=e.target.checked;zeig()}}),el('span','An diesem Gerät singt auch jemand')),
-        el('ol.schritte',el('li','Haltet die Handykamera auf den QR-Code und öffnet den Link. Eine App braucht ihr nicht.'),el('li','Tippt am Handy auf „Mitmachen“.'),el('li','Steht bei allen „Ich warte auf das Zwitschern“, tippt hier auf „Musik ab“.')),el('div',knopf('Musik ab',()=>gemeinsamSpielen(l,grund,strophen,wechsel&&singt,singt),'.haupt'))),platz));
+        el('ol.schritte',el('li','Haltet die Handykamera auf den QR-Code und öffnet den Link. Eine App braucht ihr nicht.'),el('li','Tippt am Handy auf „Mitmachen“.'),el('li','Steht bei allen „Ich warte auf das Zwitschern“, tippt hier auf „Musik ab“.'),G&&funk&&el('li','Nach dem Lied tippt jeder auf „Punkte abgeben“. Dafür müssen alle im selben WLAN sein wie die Box.')),el('div',knopf('Musik ab',()=>gemeinsamSpielen(l,grund,strophen,wechsel&&singt,singt),'.haupt'))),platz));
 };
 function gemeinsamSpielen(l,grund,strophen,wechsel,singt){
-  const a=baueGemeinsam(l,grund,strophen),raus=()=>gehe('gemeinsam',l.id);
+  const a=baueGemeinsam(l,grund,strophen),raus=()=>gehe('gemeinsam',l.id);Runde.neu(l.id);
   spiele(a,{titel:l.titel,stufe:S.profil.stufeLied,textart:'voll',leit:S.profil.leit,begleitung:'passend',vogel:'buehne',raus,ohnePunkte:!singt,stillErlaubt:!singt,...rundenRollen(wechsel&&singt,0),
     anfang:()=>{const z=naechsteRunde(6);return {t0:z+RUNDE_VORLAUF,vorweg:ZWITSCHER.map(k=>[z+k,x=>Klang.zirpen(x)])}},
     fertig:(r,lauf)=>{const p=!singt||!r?null:wechsel&&r.je&&r.je[0]?r.je[0].punkte:r.punkte;if(singt&&r)merke({typ:'lied',id:'buch:'+l.id,party:true,stufe:S.profil.stufeLied,...(({je,...x})=>x)(r)},lauf.ende);gehe('gemeinsamende',l.id,p)}});
@@ -8665,8 +8698,9 @@ function gemeinsamSpielen(l,grund,strophen,wechsel,singt){
 /** Die Handys reden nicht miteinander. Wer verglichen werden will, liest seine Punkte vor. */
 SEITEN.gemeinsamende=(id,eigene)=>{
   const l=liedBuch(id),werte=[],liste=el('ul.liste'),n=el('input',{type:'text',id:'gn',maxlength:16,list:'gnl',autocomplete:'off'}),p=el('input',{type:'number',id:'gp',min:0,max:10000,step:10,inputmode:'numeric'}),ok=knopf('Wer hat gewonnen?',()=>gehe('sieger',werte,l.titel),'.haupt');
-  const zeig=()=>{ok.disabled=!werte.length;liste.replaceChildren(...werte.map((w,i)=>el('li',el('div.reihe.ohne',el('b',w.name),el('div.zeile',el('span',zahl(w.punkte)),knopf('Streichen',()=>{werte.splice(i,1);zeig()}))))))};if(eigene!=null)werte.push({name:S.name||'Ich',punkte:eigene});zeig();
-  return el('div.stapel',kopfzeile('Wie war es bei den anderen?',knopf('Noch einmal',()=>gehe('gemeinsam',id))),el('p.gross','Lest die Punkte von euren Handys vor und tragt sie hier ein.'),liste,
+  const zeig=()=>{ok.disabled=!werte.length;liste.replaceChildren(...werte.map((w,i)=>el('li',el('div.reihe.ohne',el('b',w.name),el('div.zeile',el('span',zahl(w.punkte)),knopf('Streichen',()=>{werte.splice(i,1);zeig()}))))))};if(eigene!=null)werte.push({name:S.name||'Ich',punkte:eigene});
+  const kam=()=>{for(const x of Runde.punkte){const w=werte.find(y=>y.name.toLowerCase()===x.name.toLowerCase());if(!w){werte.push({...x});Klang.wecke().then(()=>Klang.signal('gut'))}else if(w.name!==S.name)w.punkte=x.punkte}zeig()};Runde.zeig=kam;setTimeout(()=>{raeumeAuf=()=>{Runde.zeig=null}});kam();
+  return el('div.stapel',kopfzeile('Wie war es bei den anderen?',knopf('Noch einmal',()=>gehe('gemeinsam',id))),el('p.gross',G&&funk?'Tippt auf euren Handys auf „Punkte abgeben“, dann erscheinen sie hier. Klappt das bei jemandem nicht, tragt sie unten ein.':'Lest die Punkte von euren Handys vor und tragt sie hier ein.'),liste,
     el('form.zeile.unten',{onsubmit:e=>{e.preventDefault();const v=Number(p.value);if(!n.value.trim()||p.value===''||!(v>=0&&v<=10000)){melde('Name und Punkte zwischen 0 und 10.000.');return}werte.push({name:n.value.trim(),punkte:Math.round(v)});n.value=p.value='';n.focus();zeig()}},el('label.feld','Name',n,el('datalist',{id:'gnl'},gaeste.map(x=>el('option',{value:x})))),el('label.feld','Punkte',p),el('button.knopf',{type:'submit'},'Eintragen')),el('div',ok));
 };
 /** Die Seite hinter dem QR-Code. Sie muss auch auf einem Handy laufen, auf dem Stimmwerk noch nie offen war. */
@@ -8689,7 +8723,7 @@ function gemeinsamMitsingen(e,code){
   spiele(e.a,{titel:e.l.titel,stufe:S.profil.stufeLied,textart:'voll',stumm:true,vogel:'melodie',raus:()=>gehe('mitmachen',code),...rundenRollen(e.wechsel,1),
     anfang:async(sag,gilt)=>{const t0=await findeAnfang(sag,gilt);return t0===null?null:{t0,vorweg:[]}},
     fertig:(r,lauf)=>{const p=e.wechsel&&r.je&&r.je[0]?r.je[0]:r,{je,...x}=r;merke({typ:'lied',id:'buch:'+e.l.id,party:true,stufe:S.profil.stufeLied,...x},lauf.ende);verlasse();document.body.className='voll';ort=['ansage'];
-      const zeig=el('div.punkte.riese',zahl(p.punkte));setze(el('div.mitteblatt',el('p.gross',e.l.titel),el('h1',S.name||'Du'),zeig,sternreihe(p.sterne??sterne(p.punkte),'.gross'),el('p.gross','Lies deine Punkte am anderen Gerät vor.'),el('div.zeile',knopf('Noch eine Runde',()=>gehe('mitmachen',code),'.haupt'),knopf('Stimmwerk öffnen',()=>gehe(S.profil.eingerichtet?'heute':'einrichten')))))}});
+      const zeig=el('div.punkte.riese',zahl(p.punkte));setze(el('div.mitteblatt',el('p.gross',e.l.titel),el('h1',S.name||'Du'),zeig,sternreihe(p.sterne??sterne(p.punkte),'.gross'),el('p.gross',e.box?'Gib deine Punkte ab, dann stehen sie auf der Box.':'Lies deine Punkte am anderen Gerät vor.'),e.box&&el('a.knopf.haupt.riesenknopf',{href:Runde.link(e.box,e.l.id,S.name,Math.round(p.punkte/10)*10,code)},'Punkte abgeben'),el('div.zeile',knopf('Noch eine Runde',()=>gehe('mitmachen',code),e.box?'':'.haupt'),knopf('Stimmwerk öffnen',()=>gehe(S.profil.eingerichtet?'heute':'einrichten')))))}});
 }
 Object.assign(OBER,{gemeinsam:'party',gemeinsamende:'party'});
 
@@ -8874,7 +8908,7 @@ async function nimmPlan(plan,wahl){
   return {da,fehler};
 }
 /** Letzte Wahl auf der Seite, gilt für alles, was danach hereinkommt. */
-const holWahl={sprache:'',gross:null,text:''};
+const holWahl={sprache:'',gross:null,text:'',wo:'box'};
 async function nimmAlles(dateien,sag=()=>{}){
   sag('Ich sehe mir die Dateien an');const {plan,rest}=await sortiere(dateien);if(!plan.length)throw new Error(rest.length?'Mit diesen Dateien kann ich nichts anfangen. Ich brauche Musik, Noten, Text oder ein Liedpaket.':'Da war nichts drin.');
   const {da,fehler}=await nimmPlan(plan,{...holWahl,gross:holWahl.gross??Hoerwerk.grossGeht()});holWahl.text='';sag(fehler.join(' '));if(da.length)Eingang.fertig.unshift(...da.map(id=>({titel:stueckliste.find(x=>x.id===id).titel,id})));
@@ -8925,11 +8959,12 @@ SEITEN.holen=()=>{
     const text=el('textarea',{id:'ht',rows:6,placeholder:'Text hier einfügen, eine Zeile Gesang je Zeile',oninput:()=>holWahl.text=text.value});text.value=holWahl.text;
     const ordner=el('input',{type:'file',hidden:'',onchange:async()=>{const d=[...ordner.files];ordner.value='';try{if(d.length)await nimm(d)}catch(e){melde(e.message)}}});ordner.webkitdirectory=true;
     h.replaceChildren(...[kopfzeile('Musik hereinholen',zurueckKnopf('Eigene Lieder','singen','eigen')),
-      el('p.gross',kann?'Gib mir Musik, Noten oder beides. Ich trenne den Gesang ab, schreibe Text und Töne auf und mache ein Lied zum Üben daraus.':'Gib mir Noten, am besten mit der Musik dazu. Töne aus einer Musikdatei heraushören kann die Fassung im Netz und die Box.'),lf,
+      el('p.gross',kann?'Gib mir Musik, Noten oder beides. Ich trenne den Gesang ab, schreibe Text und Töne auf und mache ein Lied zum Üben daraus.':'Gib mir Noten, am besten mit der Musik dazu. Töne aus einer Musikdatei heraushören kann die Fassung im Netz und die Box.'),lf,G?Auftrag.kasten():null,
       el('div.zeile',dateiKnopf('Dateien auswählen',nimm,true,'.haupt'),!G&&'webkitdirectory' in ordner&&!/iPhone|iPad|Android/i.test(navigator.userAgent)&&knopf('Ganzen Ordner auswählen',()=>ordner.click()),ordner,st),
       el('p.leise',`${G?'':'Du kannst Dateien auch einfach auf diese Seite ziehen. '}Musik: MP3, M4A, OGG, FLAC, WAV, auch Videos. Noten: MIDI, MusicXML, MuseScore, ABC, UltraStar. Text: TXT, LRC, Untertitel. Dazu ZIP und Liedpakete. Was zusammengehört, finde ich am Namen.`),
       kann&&el('div.zwei',el('div.stapel',el('div.eng',el('h3','In welcher Sprache wird gesungen?'),auswahl([['','Selbst erkennen'],['de','Deutsch'],['en','Englisch']],holWahl.sprache,w=>holWahl.sprache=w)),
           gross&&el('div.eng',el('h3','Wie genau?'),auswahl([[true,'Gründlich'],[false,'Schnell']],holWahl.gross,w=>holWahl.gross=w),el('p.klein.leise','Gründlich trennt sauberer, hört jede Stelle dreimal und lässt die drei Fassungen abstimmen. Das dauert länger. Beim ersten Mal lädt es bis zu 490 MB, Schnell bis zu 170 MB. Danach nichts mehr.')),
+          G&&el('div.eng',el('h3','Wer rechnet?'),auswahl([['box','Diese Box'],['pc','Mein PC, viel genauer']],holWahl.wo,w=>{holWahl.wo=w;if(w==='pc'&&!funk)funkOeffnen();zeig()}),holWahl.wo==='pc'&&el('div.eng',auswahl([[false,'Schnell'],[true,'Gründlich, dauert lange']],!!holWahl.gross,w=>holWahl.gross=w),el('p.klein.leise','Öffne am PC in Chrome oder Edge die Stimmwerk-Seite und verbinde sie einmal unter „Singen“, „Eigene Lieder“, „Mit der Box abgleichen“. Danach holt sich der PC das Lied, rechnet und schickt es fertig zurück.'))),
           !gross&&!G&&el('p.klein.leise','Beim ersten Mal lädt das Rechenwerk 140 MB, am besten im WLAN. Danach geht es ohne Internet. Auf einem älteren Handy kann der Speicher knapp werden, am PC geht es sicherer.')),
         el('details',{open:holWahl.text?'':null},el('summary','Ich habe den Text schon'),el('div.eng',el('p.leise','Dann stimmt jedes Wort, und ich höre nur noch, wann es kommt. Gilt für das nächste Lied.'),el('label.feld','Text',text)))),
       el('h2','Weitere Wege'),
@@ -9521,7 +9556,7 @@ const sitzungsname=x=>`${x.um||x.d}|${x.id}|${x.punkte||0}`;
 /** Nur was wie ein echter Durchgang aussieht, kommt in den Fortschritt. */
 function saubereSitzung(x){
   const n=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;if(!x||typeof x.id!=='string'||x.id.length>120||!/^\w{2,12}$/.test(x.typ)||!/^\d{4}-\d\d-\d\d$/.test(x.d)||x.punkte!=null&&!n(x.punkte,0,20000)||x.dauer!=null&&!n(x.dauer,0,20000)||x.um!=null&&!n(x.um,1e9,Date.now()/1000+86400))return null;
-  const y={typ:x.typ,id:x.id,d:x.d,sterne:n(x.sterne,0,5)?x.sterne:0,werte:{}};for(const k of ['punkte','dauer','um','std','stufe','neigung','serie'])if(Number.isFinite(x[k]))y[k]=x[k];for(const k of ['neu','rekord','party','kara','auswendig'])if(x[k]===true)y[k]=true;
+  const y={typ:x.typ,id:x.id,d:x.d,sterne:n(x.sterne,0,5)?x.sterne:0,werte:{}};for(const k of ['punkte','dauer','um','std','stufe','neigung','serie'])if(Number.isFinite(x[k]))y[k]=x[k];if(typeof x.zu==='string'&&x.zu.length<120)y.zu=x.zu;if(n(x.melodie,0,20000))y.melodie=x.melodie;for(const k of ['neu','rekord','party','kara','auswendig'])if(x[k]===true)y[k]=true;
   for(const [k,v] of Object.entries(x.werte||{}))if(WERTE[k]&&n(v,0,100))y.werte[k]=v;if(x.toene&&typeof x.toene==='object'){y.toene={};for(const [k,v] of Object.entries(x.toene).slice(0,60))if(/^\d{2,3}$/.test(k)&&Array.isArray(v)&&v.length===2&&v.every(Number.isFinite))y.toene[k]=v}return y;
 }
 /** Nimmt die Durchgänge eines anderen Geräts dazu. Zweimal abgleichen ändert nichts mehr. Liefert, wie viele neu waren. */
@@ -9536,7 +9571,6 @@ const personNamens=n=>D.personen.find(p=>p.name.trim().toLowerCase()===String(n|
 const fortschrittVon=p=>({name:p.name,tief:p.profil.tief,hoch:p.profil.hoch,medaillen:p.medaillen,sitzungen:p.sitzungen.slice(-1200).map(x=>saubereSitzung(x)).filter(Boolean)});
 /* Was die Box dafür beantwortet */
 Object.assign(Funk,{
-  async lieder(){await ladeStuecke();return {lieder:stueckliste.map(x=>({id:x.id,titel:x.titel,von:x.von||'',musik:!!x.musik,ab:abdruck(x)}))}},
   /** Ein Lied als Paket, in Stücken von anderthalb Megabyte. */
   async liedpaket({id,teil}){
     const s=stueckliste.find(x=>x.id===id);if(!s)throw new Error('Dieses Lied gibt es nicht mehr.');const T=3<<19;if(!this.paket||this.paket.id!==id)this.paket={id,b:await machPaket(s)};clearTimeout(this.paketUhr);this.paketUhr=setTimeout(()=>this.paket=null,60000);
@@ -9570,7 +9604,7 @@ const Box={
     if(a.status===403){const f=new Error('Die Box kennt dieses Gerät nicht mehr. Gib den Code vom Bildschirm noch einmal ein.');f.fremd=true;throw f}if(j.fehler)throw new Error(j.fehler==='Das kann ich nicht.'?'Auf der Box läuft eine ältere Fassung von Stimmwerk. Aktualisiere sie zuerst.':j.fehler);return j;
   },
   ruf(tu,mehr){return this.frage('/ruf',JSON.stringify({tu,...mehr}))},
-  async verbinde(adresse,code){const b={adresse,schluessel:code};let j;try{j=await this.frage('/schluessel','',b)}catch(e){if(e.fremd)throw new Error('Der Code stimmt nicht. Er steht auf der Box unter „Handy verbinden“.');throw e}if(!/^[0-9a-f]{48}$/.test(j.schluessel||''))throw new Error('Auf der Box läuft eine ältere Fassung von Stimmwerk. Aktualisiere sie zuerst.');D.geraet.box={adresse,schluessel:j.schluessel};sichere()},
+  async verbinde(adresse,code){const b={adresse,schluessel:code};let j;try{j=await this.frage('/schluessel','',b)}catch(e){if(e.fremd)throw new Error('Der Code stimmt nicht. Er steht auf der Box unter „Handy verbinden“.');throw e}if(!/^[0-9a-f]{48}$/.test(j.schluessel||''))throw new Error('Auf der Box läuft eine ältere Fassung von Stimmwerk. Aktualisiere sie zuerst.');D.geraet.box={adresse,schluessel:j.schluessel};sichere();Selbst.starte()},
   /** Was fehlt wo? */
   async vergleich(){await ladeStuecke();const {lieder}=await this.ruf('lieder'),hier=new Map(stueckliste.map(x=>[abdruck(x),x])),dort=new Map(lieder.map(x=>[x.ab,x]));return {hin:[...hier].filter(([k])=>!dort.has(k)).map(x=>x[1]),her:[...dort].filter(([k])=>!hier.has(k)).map(x=>x[1]),gleich:[...hier.keys()].filter(k=>dort.has(k)).length}},
   async schicke(s){return this.frage('/datei?name='+encodeURIComponent(dateiname(s.titel)+'.stimmwerk'),await machPaket(s))},
@@ -9598,6 +9632,7 @@ SEITEN.box=(vorgabe='')=>{
       h.replaceChildren(...[el('p.gross',a.length||b.length?`${gleich} ${gleich===1?'Lied ist':'Lieder sind'} auf beiden Geräten.`:gleich?`Alles gleich: ${gleich} ${gleich===1?'eigenes Lied':'eigene Lieder'} auf beiden Geräten.`:'Auf beiden Geräten gibt es noch keine eigenen Lieder.'),
         el('div.zeile',a.length+b.length>0&&knopf('Alle Lieder abgleichen',()=>arbeite([...a.map(x=>[x,hin]),...b.map(x=>[x,her])]),'.haupt'),S.name&&knopf(`Fortschritt von ${S.name} abgleichen`,async e=>{const k=e.currentTarget;k.disabled=true;try{const r=await Box.fortschritt();sag(r.her+r.hin?`${r.her} ${r.her===1?'Durchgang':'Durchgänge'} geholt, ${r.hin} hingeschickt.`:'Der Fortschritt war schon gleich.')}catch(x){sag(x.message)}k.disabled=false})),
         reihe('Nur auf diesem Gerät',a,'An die Box',hin),reihe('Nur auf der Box',b,'Hierher holen',her),
+        el('div.eng',el('h3','Von selbst abgleichen'),auswahl([[true,'An'],[false,'Aus']],g.selbst!==false,w=>{g.selbst=w;sichere();Selbst.starte()}),el('p.leise','Ist diese Seite offen und die Box an, tauschen beide Lieder und Fortschritt ohne Knopf aus. Schickt die Box ein Lied zum Einlesen, rechnet dieses Gerät.')),
         el('details',el('summary','Verbindung'),el('div.eng',el('p.leise',`Box unter ${g.box.adresse}. Dieses Gerät ist dort gemerkt.`),el('div',knopf('Andere Box oder neuer Code',anmelden))))].filter(Boolean));
     }catch(e){if(weg)return;if(e.fremd){delete g.box;sichere()}anmelden();sag(e.message)}
   }
@@ -9686,6 +9721,172 @@ SEITEN.gefuehrt=()=>{
 };
 Object.assign(OBER,{willkommen:'heute',gefuehrt:'heute'});
 
+/* ---------- Natürlich singen: Wertung zum Dazuschalten ----------
+   Vibrato, Anschleifen, Abfallen, lange Töne und Lautstärke zählen mit. Die Melodie bleibt das Wichtigste, sie macht 8.500 der 10.000 Punkte aus.
+   Niemand muss alles können: Von den drei Verzierungen zählen die beiden stärksten. Geeicht an Gesangsspuren von Berufssängern (test/natuerlich.py). */
+const VERZIERUNG={vibrato:'Vibrato',an:'Angeschliffen',ab:'Abfallen lassen',lang:'Lange Töne',laut:'Laut und leise'};
+/** Schwingt die Stimme? c: Abweichungen in Cent, gleichmäßig alle hop Sekunden. Sucht die eine Schwingung zwischen 3,8 und 8,5 Hertz, die den Ton am besten erklärt. Liefert {rate,hub,klar} oder null. */
+function schwingung(c,hop){
+  const N=c.length;if(N*hop<.42)return null;const w=Math.max(2,Math.round(.13/hop)),y=c.map((v,i)=>{const a=Math.max(0,i-w),b=Math.min(N,i+w+1);let s=0;for(let k=a;k<b;k++)s+=c[k];return v-s/(b-a)});let e=0;for(const v of y)e+=v*v;if(e/N<49)return null;
+  let best=null;for(let f=3.8;f<=8.5;f+=.2){let s=0,k=0,q=0;for(let i=0;i<N;i++){const p=2*Math.PI*f*i*hop,h=.5-.5*Math.cos(2*Math.PI*(i+.5)/N);s+=y[i]*h*Math.sin(p);k+=y[i]*h*Math.cos(p);q+=h}const a=2*Math.hypot(s,k)/q;if(!best||a>best.a)best={a,f}}
+  const klar=best.a**2/2/(e/N);return klar>.38&&best.a>=13&&best.a<=170?{rate:best.f,hub:best.a,klar}:null;
+}
+/** Was mit einem Ton geschieht. vor, nach: die Nachbarn in der Melodie. Ein Bindebogen zum Nachbarton ist kein Anschleifen. */
+function verzierungen(n,f,oktave,vor,nach){
+  const l=f.filter(x=>x.m!==null&&x.t>=n.t-.12&&x.t<n.t+n.d+.12).map(x=>({t:x.t,c:abweichung(x.m,n.m,oktave),p:x.pegel}));if(l.length<8)return null;
+  const kern=l.filter(x=>x.t>n.t+n.d*.3&&x.t<n.t+n.d*.8);if(kern.length<4)return null;const mitte=quantil(kern.map(x=>x.c),.5);if(Math.abs(mitte)>130)return null;
+  const r={n,mitte,vibrato:null,an:0,ab:0,lang:null},hop=(l[l.length-1].t-l[0].t)/(l.length-1)||SCHRITT;
+  // Von unten hinein: zu Beginn mindestens einen halben Halbton zu tief, nach spätestens einer Drittelsekunde angekommen.
+  if(n.d>=.28&&!(vor&&n.t-vor.t-vor.d<.09&&vor.m<n.m)){const a=l.filter(x=>x.t<n.t+Math.min(.35,n.d*.5)).map(x=>x.c-mitte),da=a.findIndex(v=>v>-28),tief=Math.min(...a.slice(0,Math.max(1,da)));if(da>=2&&da*hop>=.045&&tief<-55&&tief>-450&&a.slice(1,da).every((v,i)=>v>=a[i]-25))r.an=-tief}
+  // Am Ende fallen lassen: nach einem ruhigen Kern sinkt der Ton weg, bevor Luft kommt.
+  if(n.d>=.4&&!(nach&&nach.t-n.t-n.d<.09&&nach.m<n.m)){const e=l.filter(x=>x.t>n.t+n.d*.6).map(x=>x.c-mitte),k=e.length-1;let i=k;while(i>0&&e[i-1]>e[i]-12)i--;const tief=e[k];if(k-i>=2&&tief<-60&&tief>-700&&e[i]>-45)r.ab=-tief}
+  if(n.d>=.5)r.vibrato=schwingung(l.filter(x=>x.t>n.t+Math.min(.25,n.d*.3)&&x.t<n.t+n.d-.04&&Math.abs(x.c-mitte)<220).map(x=>x.c),hop);
+  if(n.d>=1){const g=l.filter(x=>x.t>=n.t&&x.t<n.t+n.d&&Math.abs(x.c-mitte)<=(r.vibrato?160:90)).length*hop;r.lang=klemme((g/n.d-.45)/.4,0,1)}
+  return r;
+}
+/** Zu einer Silbe das ganze Wort. Silben am Wortanfang beginnen mit einem Leerzeichen. */
+function ganzesWort(noten,n){let a=noten.indexOf(n),e=a+1;while(a>0&&!/^\s/.test(noten[a].txt||'')&&noten[a-1].satz===n.satz)a--;while(e<noten.length&&noten[e].satz===n.satz&&!/^\s/.test(noten[e].txt||''))e++;return noten.slice(a,e).map(x=>x.txt||'').join('').replace(/[~,.;:!?]/g,'').trim()}
+/** Das ganze Lied. Liefert {q 0..1, teile, zahl} oder null, wenn zu wenig zu hören war. */
+function werteNatuerlich(noten,rahmen,oktave){
+  const N=noten.filter(n=>n.art==='n'&&n.bis==null);if(N.length<8)return null;let i=0;const v=[];
+  N.forEach((n,k)=>{while(i<rahmen.length&&rahmen[i].t<n.t-.3)i++;let e=i;while(e<rahmen.length&&rahmen[e].t<n.t+n.d+.2)e++;const x=verzierungen(n,rahmen.slice(i,e),oktave,N[k-1],N[k+1]);if(x)v.push(x)});
+  if(v.length<Math.max(5,N.length*.25))return null;
+  const teil={},mitte=v.filter(x=>x.n.d>=.6),an=v.filter(x=>x.n.d>=.28),enden=v.filter(x=>x.n.d>=.4),lang=v.filter(x=>x.lang!==null);
+  // Ein Viertel der langen Töne mit Vibrato genügt für volle Punkte. Wer fast jeden Ton anschleift, übertreibt.
+  if(mitte.length>2)teil.vibrato=klemme(mitte.filter(x=>x.vibrato).length/mitte.length/.3,0,1);
+  if(an.length>5){const q=an.filter(x=>x.an).length/an.length;teil.an=klemme(q/.12,0,1)*klemme((.8-q)/.3,.4,1)}
+  if(enden.length>4){const q=enden.filter(x=>x.ab).length/enden.length;teil.ab=klemme(q/.1,0,1)*klemme((.8-q)/.3,.4,1)}
+  if(lang.length)teil.lang=mittel(lang.map(x=>x.lang));
+  // Lautstärke: wie weit leise und laut auseinanderliegen, Ton für Ton gemessen, damit Konsonanten nicht zählen.
+  const db=v.map(x=>{const p=[];for(const f of rahmen)if(f.m!==null&&f.t>=x.n.t+.04&&f.t<x.n.t+x.n.d-.04)p.push(f.pegel);return p.length>2?dezibel(quantil(p,.6)):null}).filter(x=>x!==null);
+  if(db.length>7)teil.laut=klemme((quantil(db,.9)-quantil(db,.1)-3)/7,0,1);
+  const zier=['vibrato','an','ab'].filter(k=>teil[k]!=null).map(k=>teil[k]).sort((a,b)=>b-a).slice(0,2);let s=0,w=0;for(const [x,g] of [[zier.length?mittel(zier):null,.45],[teil.lang,.25],[teil.laut,.3]])if(x!=null){s+=x*g;w+=g}
+  return w?{q:s/w,teile:teil,zahl:{vibrato:v.filter(x=>x.vibrato).length,an:v.filter(x=>x.an).length,ab:v.filter(x=>x.ab).length,lang:lang.filter(x=>x.lang>.6).length},wo:Object.fromEntries(['vibrato','an','ab','lang'].map(k=>[k,v.filter(x=>k==='lang'?x.lang>.6:x[k]).map(x=>ganzesWort(noten,x.n)).filter(x=>/\p{L}/u.test(x))]))}:null;
+}
+/** Rechnet die Verzierungen in die Punkte ein. Wer die Melodie nicht trifft, holt sie damit nicht auf. */
+function mitNatur(r,x){const p=Math.round((r.punkte*.85+1500*klemme(x.q/.75,0,1)*klemme(r.punkte/6000,0,1))/10)*10;return {...r,melodie:r.punkte,punkte:p,sterne:sterne(p),werte:{...r.werte,natur:x.q*100}}}
+/** Der Abschnitt auf der Ergebnisseite. Zählt die Wertung nicht mit, steht da, was sie gebracht hätte. */
+function naturKasten(x,r){
+  const an=r.werte.natur!=null,zeilen=[['vibrato','Vibrato','Deine langen Töne standen gerade. Lass sie am Ende locker schwingen.'],['an','Angeschliffen','Geh bei einem gefühlvollen Wort von etwas tiefer in den Ton hinein.'],['ab','Abfallen gelassen','Lass den letzten Ton einer Zeile weich nach unten wegfallen.'],['lang','Lange Töne gehalten','Halt den letzten Ton einer Zeile, bis die Musik weitergeht.']];
+  const wie=k=>{const n=x.zahl[k],w=[...new Set(x.wo[k])].slice(0,4);return `${n} Mal${w.length?', zum Beispiel bei '+w.map(q=>`„${q}“`).join(', '):''}`};
+  return el('section.eng',el('h3','Natürlich gesungen'),el('dl.lupe',zeilen.filter(([k])=>x.teile[k]!=null).flatMap(([k,n,rat])=>[el('dt',n),el('dd',x.zahl[k]?wie(k)+'.':rat)]),x.teile.laut!=null&&[el('dt','Laut und leise'),el('dd',x.teile.laut>.7?'Große Unterschiede, das trägt das Lied.':x.teile.laut>.3?'Ein Unterschied ist da, er darf größer sein.':'Fast alles war gleich laut.')]),
+    an?el('p.klein.leise',`Melodie ${zahl(r.melodie)}, zusammen mit dem Ausdruck ${zahl(r.punkte)} Punkte. Von Vibrato, Anschleifen und Abfallen zählen nur die zwei, die dir am besten liegen.`):!S.gast&&el('div.zeile',el('span.leise','Das zählt noch nicht mit.'),knopf('Ab jetzt mitzählen',e=>{S.profil.natuerlich=true;sichere();e.currentTarget.parentNode.replaceChildren('Ab dem nächsten Lied zählt es mit. Umstellen kannst du es beim Lied und unter „Ich“.')})));
+}
+
+/* ---------- Box und PC arbeiten von selbst zusammen ----------
+   Ist ein PC oder Android-Handy einmal mit der Box verbunden, tauscht es Lieder und Fortschritt ohne Knopf aus und nimmt der Box das Einlesen ab.
+   Gefragt wird immer vom PC aus, die Box antwortet nur. */
+/** Merkt sich, welche Fassung jedes Liedes zuletzt da war. Was gelöscht oder geändert wurde, soll nicht vom anderen Gerät zurückkommen. */
+function merkeAbdruecke(){
+  const g=D.geraet,alt=g.abdruecke||{},neu={};for(const s of stueckliste)neu[s.id]=abdruck(s);
+  // Eine plötzlich leere Liste heißt eher, dass der Speicher gerade nicht antwortet, als dass jemand alles gelöscht hat.
+  if(!stueckliste.length&&Object.keys(alt).length>2)return g.weg||{};
+  const da=new Set(Object.values(neu)),weg={...(g.weg||{})};for(const ab of Object.values(alt))if(!da.has(ab))weg[ab]=heute();for(const ab of da)delete weg[ab];
+  const w=Object.fromEntries(Object.entries(weg).slice(-400));if(JSON.stringify([alt,g.weg||{}])!==JSON.stringify([neu,w])){g.abdruecke=neu;g.weg=w;sichere()}return w;
+}
+/* Aufträge: Die Box legt ein Lied bereit, der PC holt es ab, rechnet und schickt es fertig zurück. */
+const Auftrag={
+  liste:()=>D.geraet.auftraege||(D.geraet.auftraege=[]),
+  async lege(a){
+    const l=this.liste();if(l.length>=12)throw new Error('Es warten schon zwölf Lieder auf den PC.');const b=a.blob||alsWav(a.puffer),id='a'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36);
+    if(b.size>250e6)throw new Error('Diese Datei ist zu groß.');await Ablage.lege('auftrag:'+id,b);
+    l.push({id,titel:a.titel,von:a.von||'',sprache:a.sprache||'',gross:!!a.gross,text:a.text||null,zeilen:a.zeilen||null,groesse:b.size,typ:b.type||'',um:Date.now(),stand:'wartet'});sichere();if(Eingang.zeig)Eingang.zeig();
+  },
+  streich(id){D.geraet.auftraege=this.liste().filter(x=>x.id!==id);sichere();Ablage.weg('auftrag:'+id).catch(e=>console.warn(e));if(Eingang.zeig)Eingang.zeig()},
+  /** Ein Auftrag, an dem sich zehn Minuten nichts getan hat, ist wieder frei. Dann ging der PC mittendrin aus. */
+  frei:x=>x.stand==='wartet'||x.stand==='rechnet'&&Date.now()-(x.zuletzt||0)>6e5,
+  kasten(){const l=this.liste();if(!l.length)return null;
+    return el('section.eng',el('h2','Rechnet dein PC'),el('ul.liste',l.map(x=>el('li',el('div.reihe.ohne',el('span',el('b',x.titel),el('span.leise.klein',x.stand==='fehler'?x.fehler:this.frei(x)?'Wartet auf den PC':`${EINLESE_STUFEN[x.stufe]||'Unterwegs'}, ${Math.round((x.p||0)*100)} %`)),
+      el('div.zeile',x.stand==='fehler'&&knopf('Noch einmal',()=>{x.stand='wartet';sichere();Eingang.zeig()}),knopf('Hier rechnen',async()=>{const b=await Ablage.hole('auftrag:'+x.id);this.streich(x.id);if(b){Eingang.liste.push({...x,blob:b});Eingang.weiter();Eingang.zeig()}}),knopf('Streichen',()=>this.streich(x.id))))))),
+      el('p.leise',funk?'Öffne Stimmwerk am PC und lass die Seite offen. Der Rest geht von selbst, das fertige Lied erscheint hier.':'Dafür muss „Handy verbinden“ offen sein.'),!funk&&el('div',knopf('Handy verbinden',()=>gehe('funk'))));
+  }
+};
+{ const alt=Eingang.dazu;Eingang.dazu=function(a){if(G&&holWahl.wo==='pc')Auftrag.lege(a).catch(e=>{melde(e.message)});else alt.call(this,a)} }
+Object.assign(Funk,{
+  async lieder(){await ladeStuecke();const weg=merkeAbdruecke();return {weg:Object.keys(weg),auftraege:Auftrag.liste().filter(Auftrag.frei).length,lieder:stueckliste.map(x=>({id:x.id,titel:x.titel,von:x.von||'',musik:!!x.musik,ab:abdruck(x)}))}},
+  auftraege(){return {liste:Auftrag.liste().filter(Auftrag.frei)}},
+  async auftragteil({id,teil}){const x=Auftrag.liste().find(y=>y.id===id),b=x&&await Ablage.hole('auftrag:'+id);if(!b)throw new Error('Diesen Auftrag gibt es nicht mehr.');const T=3<<19,n=Math.ceil(b.size/T),k=Math.floor(Number(teil));if(!(k>=0&&k<n))throw new Error('Dieses Stück gibt es nicht.');return {teile:n,b:in64(new Uint8Array(await b.slice(k*T,(k+1)*T).arrayBuffer()))}},
+  auftragstand({id,stufe,p,fehler,fertig}){const x=Auftrag.liste().find(y=>y.id===id);if(!x)return {weg:true};if(fertig){Auftrag.streich(id);return {gut:true}}
+    Object.assign(x,fehler?{stand:'fehler',fehler:this.kurz(fehler,200)}:{stand:'rechnet',stufe:this.kurz(stufe,20),p:klemme(Number(p)||0,0,1),zuletzt:Date.now()});sichere();if(Eingang.zeig&&!Einlesen.lauf)Eingang.zeig();return {gut:true}}
+});
+Object.assign(Funk.erlaubt,{auftraege:1,auftragteil:1,auftragstand:1});
+
+/* Die Seite am PC */
+const Selbst={
+  uhr:null,dabei:false,war:0,
+  an:()=>!G&&!!D.geraet.box&&D.geraet.selbst!==false&&Box.geht(),
+  starte(){clearInterval(this.uhr);this.uhr=null;if(!this.an())return;this.uhr=setInterval(()=>this.runde(),45000);setTimeout(()=>this.runde(),4000)},
+  async runde(){
+    if(this.dabei||!this.an()||document.body.classList.contains('voll')||ort[0]==='box')return;this.dabei=true;
+    try{
+      await ladeStuecke();const weg=merkeAbdruecke(),r=await Box.ruf('lieder'),dortWeg=new Set(r.weg||[]),hier=new Map(stueckliste.map(x=>[abdruck(x),x])),dort=new Map(r.lieder.map(x=>[x.ab,x]));let her=0,hin=0;
+      for(const [k,x] of dort)if(!hier.has(k)&&!weg[k]){await Box.hole(x);her++}
+      for(const [k,x] of hier)if(!dort.has(k)&&!dortWeg.has(k)){await Box.schicke(x);hin++}
+      const n=S.sitzungen.length+'|'+S.id;if(S.name&&!S.gast&&n!==this.war){await Box.fortschritt();this.war=S.sitzungen.length+'|'+S.id}
+      if(her+hin){merkeAbdruecke();melde([her&&`${her} ${her===1?'Lied':'Lieder'} von der Box geholt`,hin&&`${hin} ${hin===1?'Lied':'Lieder'} an die Box geschickt`].filter(Boolean).join(', ')+'.');if(ort[0]==='singen'&&ort[1]==='eigen')gehe(...ort)}
+      if(r.auftraege&&Hoerwerk.kann()&&!Einlesen.lauf&&!Eingang.laeuft)await this.rechne();
+    }catch(e){
+      // Die Box ist oft aus. Das ist kein Fehler, den jemand sehen muss.
+      console.warn('Abgleich',e.message);if(e.fremd){delete D.geraet.box;sichere();clearInterval(this.uhr);melde('Die Box kennt dieses Gerät nicht mehr. Verbinde es neu unter „Mit der Box abgleichen“.')}
+    }finally{this.dabei=false}
+  },
+  /** Ein Lied für die Box einlesen. */
+  async rechne(){
+    const x=(await Box.ruf('auftraege')).liste[0];if(!x)return;const sag=m=>Box.ruf('auftragstand',{id:x.id,...m});
+    if((await sag({stufe:'vorbereiten',p:0})).weg)return;melde(`Ich lese „${x.titel}“ für die Box ein. Lass diese Seite bitte offen.`);
+    const t=[];for(let i=0,n=1;i<n;i++){const r=await Box.ruf('auftragteil',{id:x.id,teil:i});n=r.teile;t.push(bytes(r.b))}
+    const u=setInterval(()=>{const l=Einlesen.lauf;if(l&&!l.fehler)sag({stufe:l.stufe,p:l.p}).then(r=>{if(r.weg)Einlesen.abbruch()}).catch(e=>console.warn(e))},6000);
+    try{const id=await Einlesen.start({blob:new Blob(t,{type:x.typ}),titel:x.titel,von:x.von,sprache:x.sprache,gross:x.gross,text:x.text,zeilen:x.zeilen});if(!id)return;await Box.schicke(stueckliste.find(s=>s.id===id));await sag({fertig:true});merkeAbdruecke();melde(`„${x.titel}“ ist fertig und liegt auf der Box.`)}
+    catch(e){Einlesen.lauf=null;await sag({fehler:e.message}).catch(q=>console.warn(q));melde(`„${x.titel}“: ${e.message}`)}finally{clearInterval(u)}
+  }
+};
+
+/* ---------- Punkte einsammeln nach „Jeder ins eigene Handy“ ----------
+   Kein Vermittler im Internet: Im QR-Code steht die Adresse der Box im eigenen WLAN. Nach dem Lied tippt jeder auf „Punkte abgeben“,
+   der Browser öffnet kurz die Seite der Box und gibt Name und Punkte dort ab. So geht es auch mit dem iPhone. */
+const Runde={
+  punkte:[],lied:'',
+  neu(lied){this.punkte=[];this.lied=lied},
+  /** Was in die Einladung kommt: „.192-168-178-40-8123.123456“. */
+  zusatz(){if(!G||!funk)return '';const b=Box.lies(funk.adresse);return b?`.${b.adresse.replace(/[.:]/g,'-')}.${funk.code}`:''},
+  liesZusatz(a,c){const t=a.split('-'),b=t.length===5&&Box.lies(`${t.slice(0,4).join('.')}:${t[4]}`);return b?{adresse:b.adresse,code:c}:null},
+  link(b,lied,name,punkte,code){return `http://${b.adresse}/#${b.code}~${encodeURIComponent(name||'Gast')}~${punkte}~${lied}~${encodeURIComponent(code.replace(/^#/,''))}`}
+};
+Object.assign(Funk,{punkteda({name,punkte,lied}){
+  const n=this.kurz(name,16)||'Gast',p=Math.round(Number(punkte)/10)*10;if(!(p>=0&&p<=10000))throw new Error('Diese Punkte passen nicht.');if(lied!==Runde.lied)throw new Error('Auf der Box läuft schon ein anderes Lied.');
+  const da=Runde.punkte.find(x=>x.name.toLowerCase()===n.toLowerCase());if(da)da.punkte=p;else if(Runde.punkte.length<40)Runde.punkte.push({name:n,punkte:p});if(!gaeste.includes(n)&&n!==S.name&&gaeste.length<19)gaeste.push(n);
+  if(Runde.zeig)Runde.zeig();return {text:'Deine Punkte sind auf der Box.',platz:[...Runde.punkte].sort((a,b)=>b.punkte-a.punkte).findIndex(x=>x.name.toLowerCase()===n.toLowerCase())+1,von:Runde.punkte.length};
+}});
+Object.assign(Funk.erlaubt,{punkteda:1});
+
+/* ---------- Dein Übeweg: Lied für Lied über Wochen ----------
+   Zeigt die Punkte jeder Woche und vergleicht: Was bringt ein Tag, an dem du mit deiner eigenen Stimme geübt hast, gegenüber einem ohne? */
+const wochenAb=d=>{const t=new Date(d+'T12:00');t.setDate(t.getDate()-(t.getDay()+6)%7);return tagText(t)};
+/** Lieder, die an mindestens zwei Tagen gesungen wurden, das jüngste zuerst. */
+function uebewege(l){
+  const je=new Map();for(const x of l)if(x.typ==='lied'&&x.punkte!=null&&!x.party){const a=je.get(x.id)||[];a.push(x);je.set(x.id,a)}
+  return [...je].filter(([,a])=>new Set(a.map(x=>x.d)).size>1).map(([id,a])=>({id,a})).sort((p,q)=>q.a[q.a.length-1].d<p.a[p.a.length-1].d?-1:1);
+}
+/** Zuwachs von einem Tag zum nächsten desselben Liedes, getrennt danach, ob dazwischen mit der eigenen Stimme an ihm geübt wurde. */
+function wirkung(l){
+  const mit=[],ohne=[],eigen=l.filter(x=>x.id==='eigen'&&x.zu);
+  for(const {id,a} of uebewege(l)){const tage=[...new Set(a.map(x=>x.d))],best=d=>Math.max(...a.filter(x=>x.d===d).map(x=>x.melodie??x.punkte));for(let i=1;i<tage.length;i++){const v=best(tage[i])-best(tage[i-1]);(eigen.some(x=>x.zu===id&&x.d>=tage[i-1]&&x.d<=tage[i])?mit:ohne).push(v)}}
+  return {mit,ohne};
+}
+const punkteText=v=>`${v>=0?'+':'−'}${zahl(Math.abs(Math.round(v/10)*10))}`;
+function werteWeg(l){
+  const w=uebewege(l),x=wirkung(l),h=el('div.stapel');
+  if(!w.length)return [el('p.gross','Sing ein Lied an zwei verschiedenen Tagen. Dann siehst du hier, wie es sich entwickelt.')];
+  const zeig=()=>{const {id,a}=w.find(q=>q.id===wahl.value)||w[0],von=wochenAb(a[0].d),wochen=[];let d=von;const ende=wochenAb(heute());while(d<=ende&&wochen.length<104){wochen.push(d);const t=new Date(d+'T12:00');t.setDate(t.getDate()+7);d=tagText(t)}
+    const k=wochen.slice(-26),best=k.map(q=>{const p=a.filter(y=>wochenAb(y.d)===q).map(y=>y.punkte);return p.length?Math.max(...p):null}),geuebt=k.map(q=>l.filter(y=>y.id==='eigen'&&y.zu===id&&wochenAb(y.d)===q).length),e=a[0],z=a[a.length-1],m=Math.max(...a.map(y=>y.punkte)),n=k.length;
+    h.replaceChildren(verlauf([[best,'Beste Punkte der Woche']],10000,[[0,kurzTag(k[0])],...(n>2?[[n-1,'diese Woche']]:[])]),el('p.gross',`Am ${kurzTag(e.d)} waren es ${zahl(e.punkte)} Punkte, zuletzt ${zahl(z.punkte)}. Dein bestes Mal: ${zahl(m)}.`),
+      el('p',`${a.length} Mal gesungen an ${new Set(a.map(y=>y.d)).size} Tagen.${geuebt.some(Boolean)?` ${geuebt.reduce((p,q)=>p+q,0)} Runden mit deiner eigenen Stimme geübt.`:''}`),liedInfo(id)&&el('div',knopf('Zum Lied',()=>gehe(...liedInfo(id).seite))))};
+  const wahl=el('select',{id:'uw',onchange:zeig},w.map(q=>el('option',{value:q.id},(liedInfo(q.id)||{titel:'Ein gelöschtes Lied'}).titel)));zeig();
+  const genug=x.mit.length>=3&&x.ohne.length>=3,a=genug&&mittel(x.mit),b=genug&&mittel(x.ohne);
+  return [el('label.feld','Welches Lied?',wahl),h,el('section.eng',el('h2','Hilft deine eigene Stimme?'),el('p.gross',genug?`Hast du dazwischen mit deiner eigenen Stimme geübt, kamen im Schnitt ${punkteText(a)} Punkte dazu. Ohne waren es ${punkteText(b)}.`:'Das lässt sich noch nicht sagen. Üb nach einem Lied eine schwache Zeile „Mit deiner Stimme“ und sing das Lied an einem anderen Tag wieder.'),
+    genug?el('p.leise',`Verglichen: ${x.mit.length} Mal mit, ${x.ohne.length} Mal ohne. ${Math.abs(a-b)<150?'Der Unterschied ist klein, das kann auch Zufall sein.':x.mit.length<10?'Das sind noch wenige Male, nimm es als ersten Eindruck.':''}`):el('p.leise',`Bisher ${x.mit.length} Mal mit und ${x.ohne.length} Mal ohne. Ab drei von beiden rechne ich.`))];
+}
+
 /* ---------- Verbindung zum Gerät und Start ---------- */
 const ZURUECK={register:['ueben'],kfpc:['singen','kara'],kffern:['singen','kara'],gemeinsam:['party'],gemeinsamende:['party'],abend:['party'],aufwaermen:['ueben'],notenlesen:['ueben'],freimusik:['singen','musik'],konzertlauf:['konzert'],konzertende:['konzert'],atem:['singen'],lied:['singen','kara'],abhoeren:['singen','kara'],katalog:['singen','kara'],kunst:['singen','kunst'],musik:['singen','musik'],netz:['singen','musik'],schatz:['singen','schatz'],einlesen:['singen','eigen'],holen:['singen','eigen'],vorsingen:['singen','eigen'],tasten:['singen','eigen'],kfernbedienung:['singen','kara'],kfhilfe:['singen','kara'],lektion:['kurs'],stueck:['singen','eigen'],neueslied:['singen','eigen'],funk:['singen','eigen'],lehrlied:['lehrgang'],pruefung:['ich','einst']};
 window.vomGeraet=(was,w)=>{
@@ -9732,7 +9933,7 @@ else{
   if(window.BEILAGEN){beilageText('noten/index.json').then(t=>{if(t)kunst=JSON.parse(t)});if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(e=>console.warn('Ohne Internet geht es nicht',e))}
   if(standFehlt||S.profil.eingerichtet)rueckhalt().then(tag=>{
     if(tag===null)return;zeigeGroesse();gehe(...(S.profil.eingerichtet?['heute']:['einrichten','name']));if(tag)melde(`Der letzte Stand war nicht lesbar. Ich habe den vom ${kurzTag(tag)} zurückgeholt.`)});
-  if(S.profil.eingerichtet)behalten();
+  if(S.profil.eingerichtet)behalten();Selbst.starte();
   if(D.geraet.neuMessen){
     delete D.geraet.neuMessen;sichere();messkette=['ruhe','verzug'];gehe('einrichten','mikro',true);
     melde('Das Mikrofon arbeitet jetzt anders. Miss es bitte einmal neu, das dauert eine Minute.');
