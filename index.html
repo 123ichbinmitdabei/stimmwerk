@@ -8938,7 +8938,7 @@ const Hoerwerk={
     const w=this.arbeiter=new Worker(G?this.dateien['hoerwerk.js']:this.ordner()+'hoerwerk.js?'+FASSUNG);
     try{return await new Promise((ok,nein)=>{this.abbrechen=()=>nein(Object.assign(new Error('Abgebrochen.'),{abbruch:true}));w.onerror=e=>nein(new Error('Das Rechenwerk ist ausgefallen: '+(e.message||'vermutlich reicht der Speicher nicht')));
       w.onmessage=({data:d})=>{if(d.art==='stand')zeig(d.stufe,d.p);else if(d.art==='getrennt')zwischen(d);else if(d.art==='fehler')nein(new Error(d.text));else if(d.art==='fertig')ok(d)};
-      w.postMessage({...t,faeden:window.crossOriginIsolated?klemme(Math.ceil((navigator.hardwareConcurrency||2)/2),1,8):1,...auftrag},uebergabe)})}finally{w.terminate();this.arbeiter=null;this.abbrechen=null}
+      w.postMessage({...t,faeden:window.crossOriginIsolated?klemme(Math.round((navigator.hardwareConcurrency||2)*.75),1,12):1,...auftrag},uebergabe)})}finally{w.terminate();this.arbeiter=null;this.abbrechen=null}
   },
   /** Tonhöhen der Stimme, auch auf der Box. */
   async toene(x,rate){return (await this.ruf({links:x,rate,nurToene:true})).toene},

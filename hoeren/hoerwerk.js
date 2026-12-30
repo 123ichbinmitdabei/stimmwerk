@@ -35,14 +35,17 @@ async function aufGrafik(bytes){
     const a=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});// Eine nachgebildete Grafikkarte ist viel langsamer als der Prozessor.
     if(!a||a.limits.maxStorageBufferBindingSize<4e8||a.isFallbackAdapter||a.info&&(a.info.isFallbackAdapter||/swiftshader|llvmpipe|basic render/i.test(`${a.info.architecture} ${a.info.device} ${a.info.description}`)))return cpu();
     if(!ortGrafik){const m=await import(ORTPFAD+'ort.webgpu.min.mjs');ortGrafik=m.InferenceSession?m:m.default;ortGrafik.env.wasm.wasmPaths=ORTPFAD;ortGrafik.env.wasm.numThreads=1;ortGrafik.env.webgpu.powerPreference='high-performance'}
-    const s=await ortGrafik.InferenceSession.create(bytes,{executionProviders:['webgpu'],graphOptimizationLevel:'all'});let geprueft=false,ersatz=null;
+    const s=await ortGrafik.InferenceSession.create(bytes,{executionProviders:['webgpu'],graphOptimizationLevel:'all'});let geprueft=false,ersatz=null,pruefer=null,dauerCpu=0;
     return {outputNames:s.outputNames,async run(q){
       if(ersatz)return ersatz.run(q);
-      try{const g={};for(const k in q)g[k]=new ortGrafik.Tensor(q[k].type,q[k].data,q[k].dims);const r=await s.run(g);if(geprueft)return r;
+      try{const g={};for(const k in q)g[k]=new ortGrafik.Tensor(q[k].type,q[k].data,q[k].dims);const t0=performance.now(),r=await s.run(g);
+        // Das zweite Stück zeigt, wer schneller ist. Beim ersten muss sich die Grafikkarte noch einrichten.
+        if(pruefer){if(performance.now()-t0>dauerCpu*1.1){grafikAus=true;ersatz=pruefer}else await pruefer.release();pruefer=null}
+        if(geprueft)return r;
         // Beim ersten Stück rechnet der Prozessor zur Kontrolle mit.
-        const c=await cpu(),e=await c.run(q),x=r[s.outputNames[0]].data,y=e[c.outputNames[0]].data;let d=0,n=1e-9;for(let i=0;i<y.length;i+=5){d+=(x[i]-y[i])**2;n+=y[i]**2}if(!(d/n<.01)){grafikAus=true;ersatz=c;console.warn('Die Grafikkarte rechnet ungenau, der Prozessor übernimmt.');return e}geprueft=true;await c.release();return r;
+        const c=await cpu(),t1=performance.now(),e=await c.run(q),x=r[s.outputNames[0]].data,y=e[c.outputNames[0]].data;let d=0,n=1e-9;for(let i=0;i<y.length;i+=5){d+=(x[i]-y[i])**2;n+=y[i]**2}if(!(d/n<.01)){grafikAus=true;ersatz=c;console.warn('Die Grafikkarte rechnet ungenau, der Prozessor übernimmt.');return e}geprueft=true;dauerCpu=performance.now()-t1;pruefer=c;return r;
       }catch(e){grafikAus=true;console.warn('Grafikkarte fällt aus',e);ersatz=await cpu();return ersatz.run(q)}
-    },async release(){try{await s.release()}catch(e){console.warn(e)}if(ersatz)await ersatz.release()}};
+    },async release(){try{await s.release()}catch(e){console.warn(e)}for(const c of [ersatz,pruefer])if(c)await c.release()}};
   }catch(e){grafikAus=true;console.warn('Ohne Grafikkarte weiter',e);return cpu()}
 }
 /** Gesang und Begleitung trennen. Die Begleitung ist das Original minus Gesang, so bleiben ihre Höhen erhalten. */
@@ -79,7 +82,7 @@ function fourier3(n){
 const MDX={'mdx-schnell':[4096,2048,1.035],'mdx-gross':[6144,3072,1.021],'mdx-haupt':[4096,2048,1.065]};
 /** Nimmt aus einer Stereoaufnahme heraus, was das Trennwerk hört. Rechnet in Stücken von sechs Sekunden, die sich überlappen. */
 async function mdx(name,L,R,sitzung,zeig){
-  const [n,F,gleich]=MDX[name],T=256,h=n/2,seg=H*(T-1),rand=Math.round(seg*.1),schritt=seg-2*rand,N0=L.length,f=n%3?fourier(n):fourier3(n),fen=Float32Array.from({length:n},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/n)),aus=[new Float32Array(N0),new Float32Array(N0)],re=new Float32Array(n),im=new Float32Array(n),al=new Float32Array(seg+n),ar=new Float32Array(seg+n),ge=new Float32Array(seg+n);
+  const [n,F,gleich]=MDX[name],T=256,h=n/2,seg=H*(T-1),rand=Math.round(seg*.06),schritt=seg-2*rand,N0=L.length,f=n%3?fourier(n):fourier3(n),fen=Float32Array.from({length:n},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/n)),aus=[new Float32Array(N0),new Float32Array(N0)],re=new Float32Array(n),im=new Float32Array(n),al=new Float32Array(seg+n),ar=new Float32Array(seg+n),ge=new Float32Array(seg+n);
   for(let t=0;t<T;t++)for(let i=0;i<n;i++)ge[t*H+i]+=fen[i]*fen[i];
   const x=new Float32Array(4*F*T),runden=Math.ceil(N0/schritt);let nr=0;
   for(let ab=-rand;ab+rand<N0;ab+=schritt){
