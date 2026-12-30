@@ -152,6 +152,13 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 .einlauf{padding:16px 20px;border-radius:var(--e2);background:var(--flaeche);border:2px solid var(--gruen)}
 
 .runden{list-style:none;margin:0;padding:0;display:grid;gap:12px}.runden li{display:grid;grid-template-columns:minmax(130px,230px) minmax(0,1fr) 4.5em;gap:14px;align-items:center}.runden li b{text-align:right;font-variant-numeric:tabular-nums}@media(max-width:560px){.runden li{grid-template-columns:minmax(0,1fr) auto}.runden li .pegel{grid-column:1/-1;grid-row:2}}
+/* Geführtes Einrichten: groß, ein Blickfang, ein Knopf */
+.gefuehrt{display:grid;gap:clamp(12px,2.4vh,24px);align-content:center;justify-items:stretch;min-height:100%;max-width:760px;margin:0 auto;width:100%}.gefuehrt h1{font-size:calc(clamp(30px,8vw,46px)*(.6 + .4*var(--sg)));color:var(--gelb)}.gefuehrt .gross{font-size:calc(21px*(.35 + .65*var(--sg)));line-height:1.4;color:#fff}
+.gefuehrt .bild{min-height:min(34vh,300px)}.gefuehrt .bild:empty{display:none}.gefuehrt .bild .riesig{max-width:min(24vh,190px)}.gefuehrt .schar .vogel{width:min(15vw,72px);height:auto}.riesenknopf{width:100%;min-height:clamp(92px,15vh,140px);font-size:calc(30px*(.6 + .4*var(--sg)));font-weight:700}
+.gefuehrt .stapel{gap:12px}.unterer{position:sticky;bottom:0;background:linear-gradient(transparent,var(--hinten) 18px);padding:14px 0 10px}.gefuehrt .kabine{font-size:26px;line-height:1}[data-schrift=gross] .gefuehrt>.schar{display:none}[data-schrift=gross] .gefuehrt .bild{min-height:min(26vh,220px)}[data-schrift=gross] .gefuehrt .bild .riesig{max-width:min(16vh,140px)}.groessen .knopf{min-height:64px;flex:1 1 auto}.gefuehrt input{font-size:max(18px,var(--s2));min-height:60px}.fahrt{display:flex;gap:28px;align-items:center}.fahrt .schacht{height:min(32vh,280px);width:130px}.pfeil{font-size:110px;line-height:1;font-weight:700;color:var(--gelb);min-width:90px}
+/* Große Schrift am Handy: das Menü in zwei Reihen, sonst bleiben die Wörter winzig */
+@media(max-width:820px){[data-schrift=gross] body:not(.voll):not(.leiste) nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}[data-schrift=gross] nav button{font-size:17px;min-height:52px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px}[data-schrift=gross] nav button svg{width:22px;height:22px}}
+@media(max-width:820px){[data-schrift=gross] .gruss{order:-2}[data-schrift=gross] .gruss .vogel{display:none}[data-schrift=gross] .loszeile{order:-1}[data-schrift=gross] body:not(.voll) .haupt{flex:1 0 100%;min-height:84px;font-size:var(--s2);font-weight:700}[data-schrift=gross] .gefuehrt .bild:has(>.riesig:only-child){display:none}}
 </style>
 </head>
 <body>
@@ -1241,7 +1248,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='7.2.1';
+const FASSUNG='7.2.2';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -4772,7 +4779,7 @@ SEITEN.heute=()=>{
       el('ol.plan',p.schritte.map(s=>{const [name,tu]=planName(s.id);
         return el('li'+(s.fertig?'.fertig':''),el('button.reihe',{type:'button',onclick:()=>schrittStart(s)},zeichen(s.fertig?'haken':'leer'),el('span',el('b',name),el('span.leise.klein',s.fertig?'Erledigt':tu)),zeichen('weiter')))})),
       (()=>{const m=neuerBrief();return m&&el('button.reihe.ohne.karteheute',{type:'button',onclick:()=>gehe('brief',m)},el('span',el('b',`Post von deinem Trainer`),el('span.leise.klein',`Dein Brief vom ${MONATE[Number(m.slice(5))-1]} ist da`)),zeichen('weiter'))})(),wiederkarte(),wochenkarte(),S.projekt&&projektkarte(),
-      el('div.zeile',off?knopf(p.schritte.some(s=>s.fertig)?'Training fortsetzen':'Training starten',()=>schrittStart(off),'.haupt'):knopf('Noch ein Lied singen',()=>gehe('singen'),'.haupt'),off&&knopf('Einfach singen',()=>gehe('singen')),knopf('Stimm-Check',stimmcheck)),el('p.leise',`${coach()===COACHES.konrad?'Konrad':coach()===COACHES.takt?'Siggi':'Ada'} rät: ${WECKRUF[Math.floor(Date.parse(heute())/864e5)%WECKRUF.length]}`)),
+      el('div.zeile.loszeile',off?knopf(p.schritte.some(s=>s.fertig)?'Training fortsetzen':'Training starten',()=>schrittStart(off),'.haupt'):knopf('Noch ein Lied singen',()=>gehe('singen'),'.haupt'),off&&knopf('Einfach singen',()=>gehe('singen')),knopf('Stimm-Check',stimmcheck)),el('p.leise',`${coach()===COACHES.konrad?'Konrad':coach()===COACHES.takt?'Siggi':'Ada'} rät: ${WECKRUF[Math.floor(Date.parse(heute())/864e5)%WECKRUF.length]}`)),
     el('section.stapel',
       el('figure.eng',baumscheibe(),el('figcaption',n?`${n} ${n===1?'Trainingstag':'Trainingstage'}, jeder ist ein Ring.${f>1?` ${f} Tage in Folge.`:''}`:'Nach dem ersten Training wächst hier der erste Ring.')),
       el('div.eng',el('div.kopf',el('b',r.name),el('span.blaetter',zeichen('blatt'),`${S.blaetter} Blätter`)),el('div.pegel',fuell),el('p.klein.leise',r.bis?`Noch ${r.bis-S.xp} bis ${RAENGE[r.nr+1][1]}`:'Höchster Rang erreicht')),
@@ -5589,7 +5596,7 @@ SEITEN.ich=(teil='lohn')=>{
         el('section.eng',el('h2',`Medaillen, ${n} von ${MEDAILLEN.length}`),el('ul.medaillen',MEDAILLEN.map(([id,name,wie])=>el('li'+(S.medaillen[id]?'.da':''),svg('svg',{viewBox:'0 0 48 56','aria-hidden':'true'},svg('path',{d:'M14 2h20l-4 20H18z',class:'band'}),svg('circle',{cx:24,cy:36,r:17,class:'scheibe2'}),S.medaillen[id]?svg('path',{d:'M16 36l6 6l11-12',class:'zeig'}):svg('path',{d:'M19 36h10',class:'zeig'})),el('b',name),el('span.leise.klein',S.medaillen[id]?`Geschafft am ${kurzTag(S.medaillen[id])}`:wie)))))]},
     personen:()=>{const n=el('input',{type:'text',id:'np',maxlength:20});
       return [el('p.gross','Jede Person hat ihren eigenen Umfang, Fortschritt und eigene Medaillen.'),el('ul.liste',D.personen.map(p=>el('li',el('div.reihe.ohne',el('span',el('b',p.name||'Ohne Namen'),el('span.leise.klein',`${rang(p.xp).name}, ${p.sitzungen.length} Durchgänge`)),p===S?el('span.leise','singt gerade'):el('div.zeile',knopf('Wechseln',()=>{waehlePerson(p.id);sichere();gehe(...(p.profil.eingerichtet?['heute']:['einrichten','name']))}),knopf('Entfernen',()=>{const i=D.personen.indexOf(p);D.personen.splice(i,1);sichere();gehe('ich','personen');rueckgaengig(`${p.name} entfernt.`,()=>{D.personen.splice(i,0,p);sichere();gehe('ich','personen')})})))))),
-        el('form.zeile',{onsubmit:e=>{e.preventDefault();const w=n.value.trim();if(!w){n.focus();return}const p=neuePerson(w);waehlePerson(p.id);sichere();gehe('einrichten','trainer')}},el('label.feld','Neue Person',n),el('button.knopf.haupt',{type:'submit'},'Person anlegen'))]},
+        el('form.zeile',{onsubmit:e=>{e.preventDefault();const w=n.value.trim();if(!w){n.focus();return}const p=neuePerson(w);waehlePerson(p.id);sichere();gehe('einrichten','name')}},el('label.feld','Neue Person',n),el('button.knopf.haupt',{type:'submit'},'Person anlegen'))]},
     einst:einstellungen};
   const zeig=w=>{ort=['ich',w];h.replaceChildren(...bau[w]().filter(Boolean))};
   function laden(feld,titel,liste){return el('div.eng',el('h3',titel),el('div.wahl',liste.map(([id,n,preis])=>{const hat=S.gekauft.includes(id),an=S.profil[feld]===id;
@@ -5602,7 +5609,7 @@ const ARTEN={2:'Lautsprecher',3:'Kabel-Headset',4:'Kopfhörer',5:'Analoger Einga
 function einstellungen(){
   let probe=0;
   const p=S.profil,g=D.geraet,w=(name,liste,wert,tun,hinweis)=>el('div.eng',el('h3',name),hinweis&&el('p.leise',hinweis),auswahl(liste,wert,x=>{tun(x);sichere()}));
-  const messung=(t,h,s)=>el('li',el('button.reihe.ohne',{type:'button',onclick:()=>gehe('einrichten',s,true)},el('span',el('b',t),el('span.leise.klein',h)),zeichen('weiter'))),q=QUELLEN.find(x=>x[0]===g.quelle);
+  const messung=(t,h,s)=>el('li',el('button.reihe.ohne',{type:'button',onclick:()=>{nachMessung=null;gehe('einrichten',s,true)}},el('span',el('b',t),el('span.leise.klein',h)),zeichen('weiter'))),q=QUELLEN.find(x=>x[0]===g.quelle);
   const datei=el('input',{type:'file',id:'ed',hidden:'',onchange:async()=>{const d=datei.files[0];if(!d)return;
     try{const roh=JSON.parse(await d.text()),neu=pruefeStand(roh),alt=D,altS=stueckliste;
       // Die Datei von der Box kommt ohne deren Messwerte. Dann bleiben die von diesem Gerät.
@@ -5670,27 +5677,67 @@ function messeVerzug(roh,rohrate,t0,zeiten){
   let k=summe.findIndex(v=>v>mitte+(best-mitte)*.7);while(k+1<L&&summe[k+1]>summe[k])k++;return Math.round(klemme((k-vor)/rate*1000,-250,1200));
 }
 /** Messungen, die nach der laufenden noch folgen, zum Beispiel nach einem Update. */
-let messkette=[];
+let messkette=[],nachMessung=null;
+/* Die vier Messungen ohne Seite drumherum. u: weg() ist die Seite noch da, bereit() kurz bevor zugehört wird, dazu Rückrufe fürs Bild. */
+async function messeMikro(u){
+  const g=D.geraet;
+  if(G){if(!G.mikErlaubt()&&!(await Mikro.frage()))throw new Error('Ohne Erlaubnis für das Mikrofon geht es nicht. Tipp noch einmal und dann auf „Zulassen“.');
+    if(u.bereit)await u.bereit();if(u.weg())return;Mikro.hoerer.add(u.zeig);const e=await sucheMikrofon(n=>u.info(`Sing weiter „aaa“, Versuch ${n}`));if(u.weg())return;Mikro.hoerer.clear();
+    letzteSuche=e.alle;if(e.wert<.12)throw Object.assign(new Error('Es kam kein Ton an. Ist das Funkmikrofon eingeschaltet und der Regler am Mikrofon aufgedreht?'),{still:true});
+    g.quelle=e.quelle;g.art=e.art;g.verst=klemme(STIMMPEGEL/e.laut,1,60);sichere()}
+  await Mikro.start();if(u.weg()){Mikro.stop();return}
+  if(!G&&u.bereit){await u.bereit();if(u.weg())return}
+  if(!u.bereit)u.info('Sing oder sprich etwas');let da=0;const laut=[];
+  await new Promise(fertig=>{const uhr=setTimeout(fertig,12000);Mikro.hoerer.add(f=>{u.zeig(f);if(f.m!==null)laut.push(f.pegel);if(f.m!==null&&++da===30){clearTimeout(uhr);fertig()}})});
+  if(u.weg())return;if(u.bereit)Mikro.hoerer.clear();
+  if(!G&&laut.length>11){g.verst=klemme(STIMMPEGEL/quantil(laut,.5),1,60);sichere()}
+  if(da<12)throw Object.assign(new Error('Ich höre noch nichts. Geh näher ans Mikrofon und versuch es noch einmal.'),{still:true});
+}
+/** Liefert, wie laut es ist, wenn niemand singt, und stellt die Schwelle danach. */
+async function messeRuhe(u){
+  await Mikro.start();if(u.weg()){Mikro.stop();return}let n=3;u.zahl('3');const uhr=setInterval(()=>u.zahl(--n||'✓'),1000),l=await lausche(3,u.pegel);clearInterval(uhr);Mikro.stop();if(u.weg())return;u.zahl('✓');
+  const r=quantil(l.slice(8).map(f=>f.pegel),.7)||0;D.geraet.schwelle=klemme(r*1.7,.002,STIMMPEGEL*.22);sichere();return r;
+}
+async function messeUmfang(u){
+  await Mikro.start();if(u.weg()){Mikro.stop();return}const p=S.profil;
+  // Erst ausreden lassen, dann zuhören. Sonst misst das Mikrofon die Ansage aus dem Lautsprecher mit.
+  const teil=async(t,nr)=>{await u.ansage(t,nr);if(u.weg())return[];const l=await lausche(7,u.ton);return gehalteneToene(l).filter(n=>n.d>=.3).map(n=>n.m)};
+  const t=await teil('Jetzt nach unten',0);if(u.weg())return;const o=await teil('Jetzt nach oben',1);Mikro.stop();if(u.weg())return;
+  if(!t.length||!o.length)throw new Error('Ich habe zu wenig gehört. Sing etwas lauter und halt die Töne kurz fest.');
+  const a=Math.round(Math.min(...t)),b=Math.round(Math.max(...o));if(b-a<7)throw new Error(`Gemessen habe ich nur ${notenname(a)} bis ${notenname(b)}. Versuch es noch einmal mit mehr Abstand.`);
+  p.tief=a;p.hoch=b;p.umfangGemessen=true;p.toene={};p.lage={};sichere();return [a,b];
+}
+const umfangSatz=(a,b)=>`${b-a} Halbtöne, von ${notenname(a)} bis ${notenname(b)}. ${b-a>=24?'Das ist richtig viel.':b-a>=15?'Damit kannst du die meisten Lieder singen.':'Das wächst mit dem Üben.'}`;
+/** Wie lange der Ton vom Lautsprecher ins Mikrofon braucht. null, wenn nichts ankam. */
+async function messeZwitschern(u){
+  const g=D.geraet;let w=null;
+  // Kommt nichts an, liegt es oft an einer Quelle, die den eigenen Lautsprecher herausrechnet. Dann die nächste.
+  const wege=G?[...new Set([g.quelle,9,1])]:[g.quelle];for(const [nr,quelle] of wege.entries()){
+    Mikro.stop();Mikro.roh=true;await Mikro.start({...g,quelle});if(u.weg()){Mikro.stop();return}u.info(nr?`Bitte still sein, Versuch ${nr+1} von ${wege.length}`:'Bitte still sein');const t0=jetzt()+1+Klang.vorlauf;
+    // Ungleiche Abstände: Kommt der Ton sehr spät an, darf er nicht wie ein pünktlicher vom vorigen Mal aussehen.
+    const z=[0,1.05,2.27,3.21,4.52,5.55,6.93,7.95].map(k=>t0+k);u.punkt(-1);Mikro.mitschnitt={teile:[],laenge:0};
+    Klang.plane(z.map((t,i)=>[t,x=>{Klang.zirpen(x);setTimeout(()=>u.punkt(i),Math.max(0,(x-jetzt())*1000))}]));
+    await lausche(10.6+Klang.vorlauf);const s=Mikro.mitschnitt,beginn=s.ab/Mikro.rate+Mikro.versatz;Mikro.mitschnitt=null;Mikro.stop();Mikro.roh=false;if(u.weg())return;
+    const x=new Float32Array(s.laenge);let p=0;for(const y of s.teile){x.set(y,p);p+=y.length}
+    u.info('Ich rechne');await warte(.05);w=messeVerzug(x,Mikro.rate,beginn,z);if(w!==null){g.quelle=quelle;break}}
+  if(w!==null){g.verzug=w;sichere()}return w;
+}
 /* Einrichtung: ein Bild, ein Satz, ein Knopf je Schritt. Jeder Schritt wird vorgelesen, gezeigt und mit einem Klang bestätigt. */
 let letzteSuche=[];
-const SCHRITTE=['name','trainer','mikro','ruhe','umfang','stufe','verzug'];
-SEITEN.einrichten=(schritt='name',einzeln=false)=>{
-  document.body.className=einzeln?'':'voll';Mikro.halteOffen(!einzeln);
-  const p=S.profil,g=D.geraet,nr=SCHRITTE.indexOf(schritt);let weg=false;
+const SCHRITTE=['trainer','mikro','ruhe','umfang','stufe','verzug'];
+/* Seit 7.2.2 läuft das erste Einrichten geführt (l2_gefuehrt.js). Hier wird einzeln nachgemessen. */
+SEITEN.einrichten=(schritt='name',einzeln=true)=>{
+  if(!SCHRITTE.includes(schritt))return SEITEN.willkommen();
+  document.body.className='';
+  const p=S.profil,g=D.geraet;let weg=false;
   raeumeAuf=()=>{weg=true;Mikro.hoerer.clear();Mikro.roh=false;Mikro.stop();Klang.ruhe()};
-  const weiter=()=>{sichere();if(einzeln){if(messkette.length)gehe('einrichten',messkette.shift(),true);else gehe('ich','einst')}else if(nr<SCHRITTE.length-1)gehe('einrichten',SCHRITTE[nr+1]);else{p.eingerichtet=true;sichere();gehe('heute');Stimme.sprich(coach().hallo(S.name?' '+S.name:''))}};
+  const weiter=()=>{sichere();if(nachMessung){const z=nachMessung;nachMessung=null;gehe(...z);return}if(messkette.length)gehe('einrichten',messkette.shift(),true);else gehe('ich','einst')};
   const info=el('p.wort',{role:'status'}),bild=el('div.bild'),unten=el('div.zeile'),text=el('p.gross'),titel=el('h1'),extra=el('div.stapel');
   const ok=knopf('Weiter',weiter,'.haupt');ok.hidden=true;
   const sag=t=>{info.textContent=t;Stimme.sprich(t)},geschafft=t=>{sag(t);Klang.signal('gut');ok.hidden=false;ok.focus();bild.classList.add('geschafft');if(Hoer.an){Hoer.l=Hoer.sammle();Hoer.i=Hoer.l.indexOf(ok)}};
   const tun=(t,f)=>{const b=knopf(t,async()=>{b.disabled=true;bild.classList.remove('geschafft');Stimme.still();try{await Klang.wecke();await f();if(!weg){b.textContent='Noch einmal';b.classList.remove('haupt')}}catch(e){if(!weg){info.textContent=e.message;Klang.signal('nochmal');Stimme.sprich(e.message)}}if(!weg)b.disabled=false},'.haupt');return b};
-  const mik=async()=>{await Mikro.start();if(weg){Mikro.stop();throw new Error('Abgebrochen')}};
+  const u={weg:()=>weg,info:t=>info.textContent=t};
   const inhalt={
-    name(){
-      const n=el('input',{type:'text',id:'pn',value:S.name,maxlength:20,autocomplete:'off'});titel.textContent='Willkommen im Stimmwerk';text.textContent='Hier lernst du singen, mit zehn Vögeln als Trainern. Zuerst lernen wir dich kennen, das dauert etwa vier Minuten.';
-      bild.append(...['warm','ton','gefuehl','ohr','takt'].map(id=>vogel(id)));bild.classList.add('schar');
-      extra.append(el('label.feld','Wie heißt du?',n));
-      const los=()=>{S.name=n.value.trim();Klang.wecke().then(()=>Klang.signal('gut'));weiter()};n.onkeydown=e=>{if(e.key==='Enter')los()};unten.append(knopf('Los geht’s',los,'.haupt'));
-    },
     trainer(){
       titel.textContent='Wer soll dich begleiten?';text.textContent='Tipp einen Vogel an, dann stellt er sich vor.';bild.remove();
       const wahl=[['ada','ton','Ada','munter, lobt gern'],['konrad','ohr','Konrad','ruhig, hat Geduld'],['siggi','takt','Siggi','streng, will es genau']],b=wahl.map(([id,v,n,h])=>el('button.coach',{type:'button','aria-pressed':String(p.trainer===id),onclick:()=>{p.trainer=id;b.forEach((x,i)=>x.setAttribute('aria-pressed',String(wahl[i][0]===id)));Klang.wecke().then(()=>Klang.signal());sag(coach().hallo(S.name?' '+S.name:''))}},vogel(v,'gross'),el('b',n),el('span.leise',h)));
@@ -5701,65 +5748,40 @@ SEITEN.einrichten=(schritt='name',einzeln=false)=>{
       const v=vogel(coachVogel(),'riesig'),r=[0,1,2].map(()=>el('i.welle'));bild.append(...r,v);
       const zeig=f=>{const x=klemme(Math.log10(f.pegel/.002)/2,0,1);r.forEach((w,i)=>w.style.transform=`scale(${1+x*(i+1)*.32})`);v.classList.toggle('singt',f.m!==null)};
       unten.append(tun('Mikrofon einschalten',async()=>{
-        ok.hidden=true;Mikro.hoerer.clear();
-        if(G){if(!G.mikErlaubt()&&!(await Mikro.frage()))throw new Error('Ohne Erlaubnis für das Mikrofon geht es nicht. Tipp noch einmal und dann auf „Zulassen“.');
-          Mikro.hoerer.add(zeig);const e=await sucheMikrofon(n=>info.textContent=`Sing weiter „aaa“, Versuch ${n}`);if(weg)return;Mikro.hoerer.clear();
-          letzteSuche=e.alle;if(e.wert<.12)throw new Error('Es kam kein Ton an. Ist das Funkmikrofon eingeschaltet und der Regler am Mikrofon aufgedreht?');
-          g.quelle=e.quelle;g.art=e.art;g.verst=klemme(STIMMPEGEL/e.laut,1,60);sichere()}
-        await mik();info.textContent='Sing oder sprich etwas';let da=0;const laut=[];
-        await new Promise(fertig=>{const uhr=setTimeout(fertig,12000);Mikro.hoerer.add(f=>{zeig(f);if(f.m!==null)laut.push(f.pegel);if(f.m!==null&&++da===30){clearTimeout(uhr);fertig()}})});
-        if(!G&&laut.length>11){g.verst=klemme(STIMMPEGEL/quantil(laut,.5),1,60);sichere()}
-        if(weg)return;if(da<12)throw new Error('Ich höre noch nichts. Geh näher ans Mikrofon und versuch es noch einmal.');
+        ok.hidden=true;Mikro.hoerer.clear();await messeMikro({...u,zeig});if(weg)return;
         geschafft('Ich höre dich gut.')}),ok);
     },
     ruhe(){
       titel.textContent='Psst, kurz still';text.textContent='Halt das Mikrofon wie beim Singen und sag drei Sekunden nichts. Läuft bei dir sonst Musik dazu, lass sie jetzt auch laufen. So weiß die App, was nicht deine Stimme ist.';
       const z=el('div.uhr','3'),kreis=el('i.fuell');bild.append(kreis,z);
-      unten.append(tun('Drei Sekunden messen',async()=>{await mik();let s=3;z.textContent='3';const uhr=setInterval(()=>{z.textContent=--s||'✓'},1000);
-        const l=await lausche(3,f=>kreis.style.transform=`scale(${.4+klemme(Math.log10(f.pegel/.0008)/2.4,0,1)*.6})`);clearInterval(uhr);Mikro.stop();if(weg)return;z.textContent='✓';
-        const r=quantil(l.slice(8).map(f=>f.pegel),.7)||0;g.schwelle=klemme(r*1.7,.002,STIMMPEGEL*.22);sichere();
+      unten.append(tun('Drei Sekunden messen',async()=>{const r=await messeRuhe({...u,zahl:t=>z.textContent=t,pegel:f=>kreis.style.transform=`scale(${.4+klemme(Math.log10(f.pegel/.0008)/2.4,0,1)*.6})`});if(weg)return;
         geschafft(r>.03?'Es ist recht laut. Mit leiserer Musik wird die Wertung genauer.':'Danke, schön ruhig bei dir.')}),ok);
     },
     umfang(){
       titel.textContent='Der Fahrstuhl';text.textContent='Sing „aaa“ und fahr mit der Stimme nach unten, so tief es bequem geht. Danach nach oben. Halt den tiefsten und den höchsten Ton kurz fest. Nicht drücken.';
       const von=33,bis=81,kabine=el('div.kabine'),ma=el('i.marke'),mb=el('i.marke'),lage=m=>`${klemme((m-von)/(bis-von),0,1)*100}%`,schacht=el('div.schacht',[36,48,60,72].map(m=>{const s=el('span',notenname(m));s.style.bottom=lage(m);return s}),ma,mb,kabine);bild.append(schacht);ma.hidden=mb.hidden=true;
       const fahr=f=>{if(f.m!==null){kabine.style.bottom=lage(f.m);kabine.textContent=notenname(f.m)}};
-      const teil=async t=>{sag(t);const l=await lausche(7,fahr);return gehalteneToene(l).filter(n=>n.d>=.3).map(n=>n.m)};
-      unten.append(tun('Fahrstuhl starten',async()=>{await mik();ma.hidden=mb.hidden=true;
-        const t=await teil('Jetzt nach unten');if(weg)return;const u=await teil('Jetzt nach oben');Mikro.stop();if(weg)return;
-        if(!t.length||!u.length)throw new Error('Ich habe zu wenig gehört. Sing etwas lauter und halt die Töne kurz fest.');
-        const a=Math.round(Math.min(...t)),b=Math.round(Math.max(...u));if(b-a<7)throw new Error(`Gemessen habe ich nur ${notenname(a)} bis ${notenname(b)}. Versuch es noch einmal mit mehr Abstand.`);
-        p.tief=a;p.hoch=b;p.umfangGemessen=true;p.toene={};p.lage={};sichere();ma.hidden=mb.hidden=false;ma.style.bottom=lage(a);mb.style.bottom=lage(b);
-        geschafft(`${b-a} Halbtöne, von ${notenname(a)} bis ${notenname(b)}. ${b-a>=24?'Das ist richtig viel.':b-a>=15?'Damit kannst du die meisten Lieder singen.':'Das wächst mit dem Üben.'}`)}),ok);
+      unten.append(tun('Fahrstuhl starten',async()=>{ma.hidden=mb.hidden=true;const e=await messeUmfang({...u,ton:fahr,ansage:async t=>{info.textContent=t;await Stimme.sprich(t);Klang.signal();await warte(.35)}});if(weg)return;
+        ma.hidden=mb.hidden=false;ma.style.bottom=lage(e[0]);mb.style.bottom=lage(e[1]);geschafft(umfangSatz(...e))}),ok);
     },
     stufe(){
       titel.textContent='Fünf Töne zum Einstufen';text.textContent='Du hörst fünf Mal einen Ton und singst ihn nach. Danach schlage ich dir eine Schwierigkeit vor. Falsch machen kannst du nichts.';
-      bild.append(vogel('ton','riesig'));info.textContent=`Zurzeit: ${STUFEN[p.stufe].name}`;ok.hidden=!einzeln;
-      unten.append(knopf('Töne nachsingen',()=>{spiele(baueAblauf({...uebung('einton'),runden:5},p,1),{titel:'Einstufung',hinweis:'Erst hören, dann auf „nu“ nachsingen.',stufe:2,vogel:'ton',raus:()=>gehe('einrichten','stufe',einzeln),fertig:r=>{
-        const st=r.punkte>=9200?3:r.punkte>=7500?2:r.punkte>=4000?1:0;p.stufe=p.stufeLied=st;sichere();gehe('einrichten','stufe',einzeln);const v=el('div.stapel',el('p.gross',`Mein Vorschlag: ${STUFEN[st].name}. ${STUFEN[st].sagt}.`),stufenwahl(st,w=>{p.stufe=p.stufeLied=w;sichere()}));
+      bild.append(vogel('ton','riesig'));info.textContent=`Zurzeit: ${STUFEN[p.stufe].name}`;ok.hidden=false;
+      unten.append(knopf('Töne nachsingen',()=>{spiele(baueAblauf({...uebung('einton'),runden:5},p,1),{titel:'Einstufung',hinweis:'Erst hören, dann auf „nu“ nachsingen.',stufe:2,vogel:'ton',raus:()=>gehe('einrichten','stufe'),fertig:r=>{
+        const st=r.punkte>=9200?3:r.punkte>=7500?2:r.punkte>=4000?1:0;p.stufe=p.stufeLied=st;sichere();gehe('einrichten','stufe');const v=el('div.stapel',el('p.gross',`Mein Vorschlag: ${STUFEN[st].name}. ${STUFEN[st].sagt}.`),stufenwahl(st,w=>{p.stufe=p.stufeLied=w;sichere()}));
         $('seite').querySelector('.extra').replaceChildren(v);$('seite').querySelector('.wort').textContent='';const k=$('seite').querySelector('.weiter');k.hidden=false;Klang.signal('gut');Stimme.sprich(`Mein Vorschlag: ${STUFEN[st].name}.`)}})},'.haupt'),ok);ok.classList.add('weiter');extra.classList.add('extra');
     },
     verzug(){
       titel.textContent='Zum Schluss: Zwitschern';text.textContent='Zwischen Lautsprecher und Mikrofon vergeht etwas Zeit, die messen wir. Halt das Mikrofon ruhig in der Hand, etwa einen halben Meter vom Lautsprecher entfernt. Nicht direkt davor, sonst pfeift es. Es zwitschert acht Mal, du sagst nichts.';
-      const pk=Array.from({length:8},()=>el('i'));bild.append(el('div.punktreihe',pk));if(!einzeln)ok.textContent='Fertig, anfangen';
-      unten.append(tun('Zwitschern messen',async()=>{let w=null;
-        // Kommt nichts an, liegt es oft an einer Quelle, die den eigenen Lautsprecher herausrechnet. Dann die nächste.
-        const wege=G?[...new Set([g.quelle,9,1])]:[g.quelle];for(const [nr,quelle] of wege.entries()){
-        Mikro.stop();Mikro.roh=true;await Mikro.start({...g,quelle});if(weg){Mikro.stop();return}info.textContent=nr?`Bitte still sein, Versuch ${nr+1} von ${wege.length}`:'Bitte still sein';const t0=jetzt()+1+Klang.vorlauf;
-        // Ungleiche Abstände: Kommt der Ton sehr spät an, darf er nicht wie ein pünktlicher vom vorigen Mal aussehen.
-        const z=[0,1.05,2.27,3.21,4.52,5.55,6.93,7.95].map(k=>t0+k);pk.forEach(x=>x.className='');Mikro.mitschnitt={teile:[],laenge:0};
-        Klang.plane(z.map((t,i)=>[t,x=>{Klang.zirpen(x);setTimeout(()=>pk[i].className='an',Math.max(0,(x-jetzt())*1000))}]));
-        await lausche(10.6+Klang.vorlauf);const s=Mikro.mitschnitt,beginn=s.ab/Mikro.rate+Mikro.versatz;Mikro.mitschnitt=null;Mikro.stop();Mikro.roh=false;if(weg)return;
-        const x=new Float32Array(s.laenge);let p=0;for(const y of s.teile){x.set(y,p);p+=y.length}
-        info.textContent='Ich rechne';await warte(.05);w=messeVerzug(x,Mikro.rate,beginn,z);if(w!==null){g.quelle=quelle;break}}
+      const pk=Array.from({length:8},()=>el('i'));bild.append(el('div.punktreihe',pk));
+      unten.append(tun('Zwitschern messen',async()=>{const w=await messeZwitschern({...u,punkt:i=>i<0?pk.forEach(x=>x.className=''):pk[i].className='an'});if(weg)return;
         ok.hidden=false;
         if(w===null)throw new Error('Das Zwitschern kam im Mikrofon nicht an. Das ist nicht schlimm: Geh einfach weiter, dann gilt ein üblicher Wert. Laufen die Noten beim Singen spürbar daneben, versuch es noch einmal näher am Lautsprecher.');
-        g.verzug=w;sichere();geschafft(`Gemessen: ${Math.round(w+Klang.vorlauf*1000)} Millisekunden. Das rechnet die App ab jetzt heraus.`)}),ok);
+        geschafft(`Gemessen: ${Math.round(w+Klang.vorlauf*1000)} Millisekunden. Das rechnet die App ab jetzt heraus.`)}),ok);
     }}[schritt];
   inhalt();
-  if(!einzeln&&nr>1)unten.append(knopf('Auslassen',weiter));
-  Hoer.schweigEinmal();Stimme.sprich(`${titel.textContent}. ${text.textContent}${nr===0?' Wenn du den Bildschirm nicht sehen kannst, leg einen Finger irgendwo auf den Bildschirm und lass ihn drei Sekunden liegen.':''}`);
-  return el('div.einrichten',einzeln?el('div',knopf('Einstellungen',()=>{messkette=[];gehe('ich','einst')})):el('div.spur',{'aria-label':`Schritt ${nr+1} von ${SCHRITTE.length}`},SCHRITTE.map((_,i)=>el('i'+(i<nr?'.war':i===nr?'.ist':'')))),
+  Hoer.schweigEinmal();Stimme.sprich(`${titel.textContent}. ${text.textContent}`);
+  return el('div.einrichten',el('div',knopf('Einstellungen',()=>{messkette=[];gehe('ich','einst')})),
     el('div.start'+(bild.childNodes.length?'':'.eine'),bild.childNodes.length?bild:null,el('div.stapel',titel,text,extra,schritt!=='trainer'&&info,unten)));
 };
 
@@ -5813,8 +5835,8 @@ const Stimme={
     if(!hatBeilagen()){if(o.ab)await new Promise(ok=>setTimeout(ok,(o.ab-jetzt())*1000));if(nr===this.lauf)await this.ersatz(this.glatt(text),nr);return}
     try{await Klang.wecke()}catch(e){console.warn(e);return}
     const puffer=await Promise.all(teile.map(t=>this.lade(t.name||t,wer)));if(nr!==this.lauf)return;
-    // Fehlt eine Aufnahme (etwa ein selbst getippter Titel), springt nur im Hörmodus die Gerätestimme ein.
-    if(puffer.some((p,i)=>!p&&!teile[i].name)){if(Hoer.an)await this.ersatz(this.glatt(text),nr);return}
+    // Fehlt eine Aufnahme (etwa ein selbst getippter Titel), springt auf Handy und PC die Gerätestimme ein. Auf der Box klingt sie blechern, dort nur, wenn jemand darauf angewiesen ist.
+    if(puffer.some((p,i)=>!p&&!teile[i].name)){if(Hoer.an||!G||o.notfalls)await this.ersatz(this.glatt(text),nr);return}
     if(!o.ab&&await this.amStueck(puffer,teile,nr))return;
     let t=Math.max(Klang.c.currentTime+.03,o.ab?Klang.zeit(o.ab):0);const l=[];
     puffer.forEach((p,i)=>{if(!p)return;const q=Klang.c.createBufferSource(),g=Klang.c.createGain();q.buffer=p;g.gain.value=klemme(D.geraet.stimmlaut??.9,0,1);q.connect(g).connect(Klang.c.destination);q.start(t);l.push(q);t+=p.duration+(/^\d+$|^minus$|^Komma$/.test(teile[i])?.02:.1)});
@@ -6997,7 +7019,7 @@ const DEUTSCH={
 /* ---------- Einstellungen am Lied, Musik in Tempo und Tonart, Aufnahmen ---------- */
 const prozent=v=>Math.round(v*100)+' %',halbtoene=v=>v?`${mitVorzeichen(v)} ${Math.abs(v)===1?'Halbton':'Halbtöne'}`:'';
 const GROESSEN=[[1,'Normal'],[1.35,'Groß'],[1.8,'Sehr groß'],[2.6,'Riesig']];
-function zeigeGroesse(){const r=document.documentElement.style;r.setProperty('--tg',D.geraet.textgroesse);r.setProperty('--sg',D.geraet.schriftgroesse);document.documentElement.dataset.text=D.geraet.textgroesse>1.6?'riesig':''}
+function zeigeGroesse(){const r=document.documentElement.style;r.setProperty('--tg',D.geraet.textgroesse);r.setProperty('--sg',D.geraet.schriftgroesse);document.documentElement.dataset.schrift=D.geraet.schriftgroesse>=1.4?'gross':'';document.documentElement.dataset.text=D.geraet.textgroesse>1.6?'riesig':''}
 const textgroesse=()=>{const probe=el('p.zeile1.textprobe','So groß wird der Text');return el('div.eng',el('h3','Größe des Liedtextes'),auswahl(GROESSEN,D.geraet.textgroesse,w=>{D.geraet.textgroesse=w;sichere();zeigeGroesse()}),probe)};
 /** Alles, was man an einem Lied stellen kann. o: laufende Werte {tempo,tonart}, was: welche Regler dieses Lied hat. */
 function regler(o,was){
@@ -9585,6 +9607,84 @@ SEITEN.box=(vorgabe='')=>{
   return el('div.stapel',kopfzeile('Mit der Box abgleichen',zurueckKnopf('Eigene Lieder','singen','eigen')),el('p.leise','Lieder, die dieses Gerät eingelesen hat, singst du danach auf der Box, und umgekehrt. Alles läuft in deinem WLAN.'),h,st);
 };
 Object.assign(OBER,{box:'singen'});
+
+/* ---------- Erstes Einrichten: ein Knopf, dann läuft alles von selbst ----------
+   Andres Bekannte sieht wenig und kam am 30.12.2026 mit sechs Seiten voller Knöpfe nicht durch. Darum gibt es nur noch einen Tipp.
+   Jede Ansage wird gesprochen, danach kommt ein Ton, dann erst hört die App zu. Klappt eine Messung nicht, geht es trotzdem weiter. */
+const SCHRIFTEN=[[1,1,'Normal'],[1.45,1.35,'Groß'],[1.75,1.8,'Riesig']];
+/** Hat jemand am iPhone schon große Schrift eingestellt, gilt das hier auch. 17 Punkt sind dort normal. */
+function schriftVomGeraet(){
+  if(!/iPhone|iPad/.test(navigator.userAgent)||!CSS.supports('font','-apple-system-body'))return 1;
+  const x=el('span','x');x.style.font='-apple-system-body';document.body.append(x);const v=parseFloat(getComputedStyle(x).fontSize)/17;x.remove();return v>=1.5?1.75:v>=1.15?1.45:1;
+}
+function stelleSchrift(w){const g=D.geraet,z=SCHRIFTEN.find(x=>x[0]===w);g.schriftgroesse=z[0];g.textgroesse=z[1];zeigeGroesse()}
+SEITEN.willkommen=()=>{
+  const g=D.geraet,p=S.profil,vorher=D.personen.some(x=>x.profil.eingerichtet);document.body.className='voll';
+  if(!vorher&&g.schriftgroesse===1){const w=schriftVomGeraet();if(w>1)stelleSchrift(w)}
+  const n=el('input',{type:'text',id:'pn',value:S.name,maxlength:20,autocomplete:'given-name',autocapitalize:'words'});
+  const los=()=>{S.name=n.value.trim();sichere();Klang.wecke().then(()=>Klang.signal('gut'));gehe('gefuehrt')};n.onkeydown=e=>{if(e.key==='Enter')los()};
+  const gr=SCHRIFTEN.map(([w,,t])=>{const b=el('button.knopf',{type:'button','aria-pressed':String(g.schriftgroesse===w),onclick:()=>{stelleSchrift(w);sichere();gr.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));Klang.wecke().then(()=>Klang.signal())}},t);b.style.fontSize=17*w+'px';return b});
+  const gruss='Willkommen im Stimmwerk. Hier lernst du singen, mit zehn Vögeln als Trainern.',finger=' Wenn du den Bildschirm nicht sehen kannst, leg einen Finger irgendwo auf den Bildschirm und lass ihn drei Sekunden liegen.';
+  const rede=()=>Stimme.sprich(gruss+finger);let gesagt=false;
+  const seite=el('div.gefuehrt',el('div.schar',['warm','ton','gefuehl','ohr','takt'].map(id=>vogel(id))),el('h1','Willkommen im Stimmwerk'),el('p.gross','Hier lernst du singen, mit zehn Vögeln als Trainern.'),
+    el('div.eng',el('h3','Wie groß soll die Schrift sein?'),el('div.wahl.groessen',{role:'group'},gr)),el('label.feld','Wie heißt du? Darf leer bleiben.',n),el('div.unterer',el('button.knopf.haupt.riesenknopf',{type:'button',onclick:los},'Los geht’s')));
+  // Ein Browser spricht erst, wenn jemand den Bildschirm berührt hat. Dann wird der Gruß nachgeholt.
+  if(Klang.c&&Klang.c.state==='running')rede();else seite.addEventListener('pointerup',e=>{if(!gesagt&&!e.target.closest('.haupt')){gesagt=true;rede()}});
+  if(G&&!gesagt){gesagt=true;rede()}
+  Hoer.schweigEinmal();return seite;
+};
+SEITEN.gefuehrt=()=>{
+  document.body.className='voll';Mikro.halteOffen(true);let weg=false,laeuft=false;const p=S.profil,g=D.geraet;
+  setTimeout(()=>{raeumeAuf=()=>{weg=true;Mikro.hoerer.clear();Mikro.roh=false;Mikro.mitschnitt=null;Mikro.halten=false;Mikro.stop();Mikro.halteOffen(false);Klang.ruhe()}});
+  const titel=el('h1'),text=el('p.gross'),bild=el('div.bild'),unten=el('div.stapel.unterer'),spur=el('div.spur',{'aria-hidden':'true'},[0,1,2,3].map(()=>el('i'))),ansage=el('div.stapel',{'aria-live':Hoer.an?'off':'polite'},titel,text);
+  const u={weg:()=>weg,info:t=>text.textContent=t},zeigSchritt=nr=>[...spur.children].forEach((x,i)=>x.className=i<nr?'war':i===nr?'ist':'');
+  const schreib=(t,x)=>{titel.textContent=t;text.textContent=x};
+  /** Zeigt groß an, spricht, wartet das Ende ab. Ist das Sprechen aus, bleibt Zeit zum Lesen. */
+  const sag=async(t,x,rede=`${t}. ${x}`)=>{schreib(t,x);const a=performance.now();if(p.sprechen||Hoer.an)await Stimme.sprich(rede,coachVogel(),{notfalls:true});const rest=(p.sprechen||Hoer.an?700:1200+(t+x).length*55)-(performance.now()-a);if(rest>0&&!weg)await warte(rest/1000)};
+  const ton=async()=>{if(weg)return;Klang.signal();await warte(.4)};
+  const knopfDa=(t,f)=>{const b=el('button.knopf.haupt.riesenknopf',{type:'button',onclick:f},t);unten.replaceChildren(b);return b};
+  const fertig=()=>{p.eingerichtet=true;sichere();gehe('heute')};
+  const kreise=()=>{const v=vogel(coachVogel(),'riesig'),r=[0,1,2].map(()=>el('i.welle'));bild.replaceChildren(...r,v);return f=>{const x=klemme(Math.log10(f.pegel/.002)/2,0,1);r.forEach((w,i)=>w.style.transform=`scale(${1+x*(i+1)*.32})`);v.classList.toggle('singt',f.m!==null)}};
+  const hoere=async()=>{
+    zeigSchritt(0);const zeig=kreise();
+    for(let nr=0;nr<3;nr++)try{
+      await messeMikro({...u,zeig,bereit:async()=>{if(G&&!nr)await sag('Hörst du mich?','Schalte ein Funkmikrofon ein und halte es eine Handbreit vor den Mund.','Hörst du mich? Schalte ein Funkmikrofon ein und halte es eine Handbreit vor den Mund.');if(weg)return;await sag('Sing „aaa“','Sing einfach weiter, bis ich mich melde.','Sing oder sprich etwas');await ton()}});
+      if(weg)return;Klang.signal('gut');await warte(.5);await sag('Gut','Ich höre dich gut.','Ich höre dich gut.');return}
+    catch(e){Mikro.hoerer.clear();if(weg)return;if(!e.still||nr===2)throw e;Klang.signal('nochmal');await warte(.4);await sag('Noch einmal',e.message,e.message);if(weg)return}
+  };
+  const ruhe=async()=>{
+    zeigSchritt(1);const z=el('div.uhr',''),k=el('i.fuell');bild.replaceChildren(k,z);await sag('Psst, kurz still','Sag drei Sekunden nichts.','Psst, kurz still. Halt das Mikrofon wie beim Singen und sag drei Sekunden nichts.');if(weg)return;await warte(.5);
+    const r=await messeRuhe({...u,zahl:t=>z.textContent=t,pegel:f=>k.style.transform=`scale(${.4+klemme(Math.log10(f.pegel/.0008)/2.4,0,1)*.6})`});if(weg)return;Klang.signal('gut');await warte(.5);const t=r>.03?'Es ist recht laut. Mit leiserer Musik wird die Wertung genauer.':'Danke, schön ruhig bei dir.';await sag('Danke',t,t);
+  };
+  const umfang=async()=>{
+    zeigSchritt(2);const kab=el('div.kabine'),lage=m=>`${klemme((m-33)/48,0,1)*100}%`,pfeil=el('div.pfeil');bild.replaceChildren(el('div.fahrt',el('div.schacht',kab),pfeil));
+    await sag('Der Fahrstuhl','Sing „aaa“ und fahr mit der Stimme erst nach unten, dann nach oben.','Der Fahrstuhl. Sing „aaa“ und fahr mit der Stimme nach unten, so tief es bequem geht. Danach nach oben.');
+    for(let nr=0;nr<2&&!weg;nr++)try{
+      const e=await messeUmfang({...u,ton:f=>{if(f.m!==null){kab.style.bottom=lage(f.m);kab.textContent=notenname(f.m)}},ansage:async(t,oben)=>{pfeil.textContent=oben?'↑':'↓';await sag(oben?'Nach oben':'Nach unten',oben?'Sing „aaa“ und geh höher, so weit es bequem ist.':'Sing „aaa“ und geh tiefer, so weit es bequem ist.',t);await ton()}});
+      if(weg)return;Klang.signal('gut');await warte(.5);const t=umfangSatz(...e);await sag('Geschafft',t,t);return}
+    catch(e){if(weg)return;Klang.signal('nochmal');await warte(.4);await sag(nr?'Macht nichts':'Noch einmal',nr?'Das holen wir später nach.':e.message,nr?'Das ist nicht schlimm.':e.message)}
+  };
+  const zwitschern=async()=>{
+    zeigSchritt(3);const pk=Array.from({length:8},()=>el('i'));bild.replaceChildren(el('div.punktreihe',pk));await sag('Zum Schluss: Zwitschern','Es zwitschert acht Mal. Du sagst nichts.','Zum Schluss: Zwitschern. Es zwitschert acht Mal, du sagst nichts.');if(weg)return;
+    await messeZwitschern({...u,punkt:i=>i<0?pk.forEach(x=>x.className=''):pk[i].className='an'});
+  };
+  async function los(){
+    if(laeuft)return;laeuft=true;unten.replaceChildren(el('div',knopf('Abbrechen',()=>gehe('willkommen'))));Stimme.still();
+    try{await Klang.wecke();await hoere();if(weg)return;await ruhe();if(weg)return;await umfang();if(weg)return;await zwitschern();if(weg)return;zeigSchritt(4);p.eingerichtet=true;sichere();ende()}
+    catch(e){if(weg)return;laeuft=false;Mikro.hoerer.clear();Mikro.roh=false;Mikro.stop();Klang.signal('nochmal');bild.replaceChildren();schreib('Das ging noch nicht',e.message);const b=knopfDa('Noch einmal',los);unten.append(el('div',knopf('Ohne Mikrofon umsehen',fertig)));b.focus();Stimme.sprich(e.message,coachVogel(),{notfalls:true});if(Hoer.an){Hoer.l=Hoer.sammle();Hoer.i=Hoer.l.indexOf(b)}}
+  }
+  function ende(){
+    Mikro.halteOffen(false);bild.replaceChildren(vogel(coachVogel(),'riesig'));Klang.signal('toll');schreib('Fertig',coach().hallo(S.name?' '+S.name:''));
+    const b=knopfDa('Jetzt singen',fertig);unten.append(el('div.zeile',knopf('Trainer aussuchen',()=>{nachMessung=['heute'];gehe('einrichten','trainer')}),knopf('Meine Stufe finden',()=>{nachMessung=['heute'];gehe('einrichten','stufe')})));b.focus();
+    warte(1).then(()=>{if(!weg)Stimme.sprich('Fertig. '+text.textContent,coachVogel(),{notfalls:true})});if(Hoer.an){Hoer.l=Hoer.sammle();Hoer.i=Hoer.l.indexOf(b)}
+  }
+  schreib('Tipp auf den großen Knopf','Danach läuft alles von selbst, etwa eine Minute lang.'+(G?'':' Kommt eine Frage nach dem Mikrofon, tipp auf „Erlauben“.'));
+  bild.append(vogel(coachVogel(),'riesig'));knopfDa('Anfangen',los);unten.append(el('div',knopf('Ohne Messen umsehen',fertig)));
+  // Wer den Knopf nicht genau trifft, trifft ihn trotzdem.
+  const seite=el('div.gefuehrt',{onclick:e=>{if(!laeuft&&!p.eingerichtet&&!e.target.closest('button'))los()}},spur,bild,ansage,unten);
+  Hoer.schweigEinmal();Stimme.sprich(`${titel.textContent}. ${text.textContent}`,coachVogel(),{notfalls:true});return seite;
+};
+Object.assign(OBER,{willkommen:'heute',gefuehrt:'heute'});
 
 /* ---------- Verbindung zum Gerät und Start ---------- */
 const ZURUECK={register:['ueben'],kfpc:['singen','kara'],kffern:['singen','kara'],gemeinsam:['party'],gemeinsamende:['party'],abend:['party'],aufwaermen:['ueben'],notenlesen:['ueben'],freimusik:['singen','musik'],konzertlauf:['konzert'],konzertende:['konzert'],atem:['singen'],lied:['singen','kara'],abhoeren:['singen','kara'],katalog:['singen','kara'],kunst:['singen','kunst'],musik:['singen','musik'],netz:['singen','musik'],schatz:['singen','schatz'],einlesen:['singen','eigen'],holen:['singen','eigen'],vorsingen:['singen','eigen'],tasten:['singen','eigen'],kfernbedienung:['singen','kara'],kfhilfe:['singen','kara'],lektion:['kurs'],stueck:['singen','eigen'],neueslied:['singen','eigen'],funk:['singen','eigen'],lehrlied:['lehrgang'],pruefung:['ich','einst']};
