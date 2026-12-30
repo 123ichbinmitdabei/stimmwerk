@@ -21,5 +21,73 @@
    "type": "image/png",
    "purpose": "any"
   }
+ ],
+ "share_target": {
+  "action": "./teilen",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "files": [
+    {
+     "name": "dateien",
+     "accept": [
+      "audio/*",
+      "video/mp4",
+      ".mid",
+      ".midi",
+      ".kar",
+      ".musicxml",
+      ".mxl",
+      ".mscz",
+      ".abc",
+      ".txt",
+      ".lrc",
+      ".srt",
+      ".zip",
+      ".stimmwerk",
+      "application/octet-stream",
+      "application/zip"
+     ]
+    }
+   ]
+  }
+ },
+ "file_handlers": [
+  {
+   "action": "./",
+   "accept": {
+    "audio/midi": [
+     ".mid",
+     ".midi",
+     ".kar"
+    ],
+    "application/vnd.recordare.musicxml+xml": [
+     ".musicxml",
+     ".mxl"
+    ],
+    "application/x-musescore": [
+     ".mscz"
+    ],
+    "application/x-stimmwerk": [
+     ".stimmwerk"
+    ],
+    "audio/mpeg": [
+     ".mp3"
+    ],
+    "audio/mp4": [
+     ".m4a"
+    ],
+    "audio/ogg": [
+     ".ogg",
+     ".opus"
+    ],
+    "audio/flac": [
+     ".flac"
+    ],
+    "audio/wav": [
+     ".wav"
+    ]
+   }
+  }
  ]
 }
