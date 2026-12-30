@@ -20,12 +20,23 @@ async function hole(name,nr,von){
   const url=MODELLE+name,lager=typeof caches==='undefined'?null:await caches.open('stimmwerk-hoeren-1').catch(()=>null);let a=lager&&await lager.match(url);
   if(!a){a=await fetch(url);if(!a.ok)throw new Error('Das Rechenwerk ließ sich nicht laden. Bist du im Internet?');
     const g=Number(a.headers.get('content-length'))||0,l=[],r=a.body.getReader();let da=0;for(;;){const {done,value}=await r.read();if(done)break;l.push(value);da+=value.length;if(g)sag('vorbereiten',(nr+Math.min(1,da/g))/von)}
+    // Reißt das Netz mittendrin ab, darf die halbe Datei nicht im Zwischenspeicher landen. Sonst ginge das Einlesen nie wieder.
+    if(g&&da<g&&!a.headers.get('content-encoding'))throw new Error('Das Rechenwerk kam nur halb an. Prüf das Internet und versuch es noch einmal.');
     const b=new Blob(l);if(lager)try{await lager.put(url,new Response(b))}catch(e){console.warn('Kein Platz zum Merken',e)}sag('vorbereiten',(nr+1)/von);return new Uint8Array(await b.arrayBuffer())}
   sag('vorbereiten',(nr+1)/von);return new Uint8Array(await a.arrayBuffer());
 }
 /** Große Modelle liegen in Teilen da, weil GitHub nur Dateien bis 100 MB nimmt. */
 async function holeGanz(n,nr,von){const T=GROSS[n];if(!T)return hole(n+'.onnx',nr,von);let g=null,p=0;for(let i=0;i<T[0];i++){const b=await hole(`${n}.${i}`,nr+i/T[0],von);g=g||new Uint8Array(T[1]);g.set(b,p);p+=b.length}return g}
 const GROSS={'small-encoder':[2,112442483],'small-decoder':[3,261936044]};
+/** Lässt sich ein gemerktes Modell nicht öffnen, ist es beschädigt: wegwerfen und einmal frisch holen. */
+async function werk(name,nr,von,oeffne=auf){
+  const laden=()=>GROSS[name]?holeGanz(name,nr,von):hole(name+'.onnx',nr,von);
+  try{return await oeffne(await laden())}catch(e){
+    if(DATEIEN['hoerwerk.js']||typeof caches==='undefined'||!/protobuf|parsing|invalid (model|protobuf)|ModelProto|deserialize|offset is out of bounds|source array is too long/i.test(e.message))throw e;
+    console.warn('Modell beschädigt, ich hole es neu: '+name,e);const c=await caches.open('stimmwerk-hoeren-1');for(const k of await c.keys())if(new URL(k.url).pathname.split('/').pop().startsWith(name+'.'))await c.delete(k);
+    return oeffne(await laden());
+  }
+}
 const auf=x=>ort.InferenceSession.create(x,{executionProviders:['wasm'],graphOptimizationLevel:'all',enableCpuMemArena:false,enableMemPattern:false});
 /** Das Trennen ist auf der Grafikkarte viel schneller. Kann der Browser das nicht oder kommt Unsinn heraus, rechnet der Prozessor. */
 let ortGrafik=null,grafikAus=false;
@@ -104,7 +115,7 @@ async function mdx(name,L,R,sitzung,zeig){
 const TON0=12*Math.log2(46.875/440)+69,TONSCHRITT=12*Math.log2(2093.75/46.875)/94;
 /** x mit 16000 Hz. Liefert je Rahmen zehn Zahlen: Sicherheit, Pegel, dann viermal Tonhöhe und Anteil. */
 async function toene(x,zeig=()=>{}){
-  const m=await auf(await hole('tonhoehe.onnx',0,1)),n=Math.floor(x.length/256),aus=new Float32Array(n*10),S1=1875,eins=v=>new ort.Tensor('float32',Float32Array.of(v),[]);
+  const m=await werk('tonhoehe',0,1),n=Math.floor(x.length/256),aus=new Float32Array(n*10),S1=1875,eins=v=>new ort.Tensor('float32',Float32Array.of(v),[]);
   for(let a=0;a<n;a+=S1){
     const e=Math.min(n,a+S1),l=Math.max(0,a-11),w=x.slice(l*256,e<n?Math.min(x.length,(e+10)*256):x.length),r=await m.run({audio:new ort.Tensor('float32',w,[1,w.length]),fmin:eins(65),fmax:eins(1100)}),k=r.karte.data,c=r.confidence.data,B1=95;
     for(let i=a;i<e;i++){
@@ -206,7 +217,7 @@ function stellen(x,r){
 }
 async function aufschreiben(ton16,stimme16,bereiche,sprache,gross,hinweis='',dreimal=gross){
   const N1=gross?'small-':'',G1=gross?[12,768]:[6,512];
-  const [e,d,t]=[await holeGanz(N1+'encoder',0,3),await holeGanz(N1+'decoder',1,3),await hole('tokens.txt',2,3)],enc=await auf(e),dec=await auf(d),worte=[];
+  const enc=await werk(N1+'encoder',0,3),dec=await werk(N1+'decoder',1,3),t=await hole('tokens.txt',2,3),worte=[];
   for(const z of new TextDecoder().decode(t).split('\n')){const [b,i]=z.split(' ');if(i>=0&&Number(i)<EOT)try{worte[Number(i)]=Uint8Array.from(atob(b),c=>c.charCodeAt(0))}catch(e){worte[Number(i)]=new Uint8Array(0)}}
   const sperr=[...'1,2,7,8,9,10,14,25,26,27,28,29,31,58,59,60,61,62,63,90,91,92,93,359,503,522,542,873,893,902,918,922,931,1350,1853,1982,2460,2627,3246,3253,3268,3536,3846,3961,4183,4667,6585,6647,7273,9061,9383,10428,10929,11938,12033,12331,12562,13793,14157,14635,15265,15618,16553,16604,18362,18956,20075,21675,22520,26130,26161,26435,28279,29464,31650,32302,32470,36865,42863,47425,49870,50254'.split(',').map(Number)],abschnitte=[],st={};
   sag('schreiben',0);
@@ -216,7 +227,9 @@ async function aufschreiben(ton16,stimme16,bereiche,sprache,gross,hinweis='',dre
   const nimm=(x,a,z)=>x.subarray(Math.max(0,Math.floor((a-.25)*16000)),Math.min(x.length,Math.ceil((z+.3)*16000)));
   if(!sprache&&bereiche.length>1){const l=[...bereiche].sort((p,q)=>q[1]-q[0]-p[1]+p[0]).slice(0,2);for(const [a,z] of l){const r=await schreibe(enc,dec,worte,nimm(stimme16||ton16,a,Math.min(z,a+20)),'',sperr,G1,[],true);if(r.sprache)st[r.sprache]=(st[r.sprache]||0)+z-a}sprache=Object.keys(st).sort((a,b)=>st[b]-st[a])[0]||''}
   const laut=lautstaerke(stimme16||ton16,16000),halb=stimme16?ton16.map((v,i)=>(v+stimme16[i])/2):null;
-  const lies=async(x,a,z)=>({...await schreibe(enc,dec,worte,nimm(x,a,z),sprache,sperr,G1,vor),ab:Math.max(0,a-.25),bis:z+.3});
+  // Manchmal schreibt es den Hinweis selbst ab, statt zuzuhören. Dann noch einmal ohne.
+  const echo=hinweis.split(/[,.]/).map(kern).filter(x=>x.length>7),ganz=kern(hinweis),abgeschrieben=r=>r.stuecke.some(s=>{const k=kern(s[2]);return k&&(k===ganz||echo.length>1&&k.includes(echo[echo.length-1])&&k.length<ganz.length*1.6)});
+  const lies=async(x,a,z)=>{let r=await schreibe(enc,dec,worte,nimm(x,a,z),sprache,sperr,G1,vor);if(vor.length&&abgeschrieben(r))r=await schreibe(enc,dec,worte,nimm(x,a,z),sprache,sperr,G1);return {...r,ab:Math.max(0,a-.25),bis:z+.3}};
   const wert=(r,a,z)=>(r.haengt?-9:0)+r.guete+Math.min(0,(r.stuecke.map(s=>s[2]).join(' ').length/(z-a)-2)*.4);
   const hoere=async(a,z)=>{
     // Dreimal hören: mit Musik, nur die Stimme und halb und halb. Jede Fassung verhört sich woanders, darum stimmen sie ab.
@@ -234,7 +247,8 @@ async function aufschreiben(ton16,stimme16,bereiche,sprache,gross,hinweis='',dre
       // Hängt es, sprudelt es oder kommt fast nichts, hilft Teilen an der leisesten Stelle.
       if(r.haengt||zeichen>30||r.guete<-.9&&zeichen<1.5){if(tief<2&&z-a>4){let m=Math.floor((a*2+z)/3*50);for(let k=m,e=(a+z*2)/3*50;k<e;k++)if(laut.e[k]<laut.e[m])m=k;offen.unshift([a,m/50,tief+1],[m/50,z,tief+1])}continue}
       // Beim zweiten Hinhören zählt nur, was einigermaßen sicher ist. Sonst käme aus Gejohle erfundener Text.
-      if(tief&&(r.guete<-1||r.fremd>.6))continue;
+      // „fremd“ allein genügt nicht: Bei Musik hält das Schreibwerk oft klaren Gesang für keine Sprache.
+      if(tief&&(r.guete<-1||r.fremd>.6&&r.guete<-.8))continue;
       abschnitte.push(r);if(tief<4)offen.push(...luecken(laut,a,z,r.stuecke.map(s=>[r.ab+s[0],r.ab+s[1]])).map(([p,q])=>[p,q,tief+1]));
     }
     sag('schreiben',(i+1)/bereiche.length);
@@ -245,7 +259,7 @@ async function aufschreiben(ton16,stimme16,bereiche,sprache,gross,hinweis='',dre
 /* ---- Stimmabdruck (WeSpeaker): 512 Zahlen, die einen Menschen von einem anderen unterscheiden ---- */
 const fft512=fourier(512),BANK=(()=>{const mel=f=>1127*Math.log(1+f/700),a=mel(20),d=(mel(8000)-a)/81;return Array.from({length:80},(_,i)=>{const l=a+i*d,c=l+d,r=c+d,w=[];for(let k=0;k<256;k++){const m=mel(k*31.25),v=m>l&&m<r?(m<=c?(m-l)/d:(r-m)/d):0;if(v>0)w.push([k,v])}return w})})(),HAM=Float32Array.from({length:400},(_,i)=>.54-.46*Math.cos(2*Math.PI*i/399));
 async function abdruecke(x,zeilen){
-  const m=await auf(await hole('abdruck.onnx',0,1)),aus=[];
+  const m=await werk('abdruck',0,1),aus=[];
   for(let q=0;q<zeilen.length;q++){
     const [i,a,z]=zeilen[q],s=x.subarray(Math.max(0,Math.floor(a*16000)),Math.min(x.length,Math.ceil(Math.min(z,a+10)*16000))),T=Math.floor((s.length-400)/160)+1;if(T<60)continue;
     const b=new Float32Array(T*80),re=new Float32Array(512),im=new Float32Array(512);
@@ -261,14 +275,15 @@ onmessage=async ev=>{
   try{
     const kern=DATEIEN['ort.wasm.min.mjs']||ortPfad+'ort.wasm.min.mjs',mod=await import(kern);ort=mod.InferenceSession?mod:mod.default;ort.env.wasm.wasmPaths=DATEIEN['ort-wasm-simd-threaded.wasm']?{mjs:DATEIEN['ort-wasm-simd-threaded.mjs'],wasm:DATEIEN['ort-wasm-simd-threaded.wasm']}:ortPfad;ort.env.wasm.numThreads=faeden||1;ort.env.logLevel='error';
     if(ev.data.zeilen){postMessage({art:'fertig',abdruecke:await abdruecke(rate(links,ev.data.rate,16000),ev.data.zeilen)});return}
-    if(nurText){const x=rate(links,ev.data.rate,16000);const r=await aufschreiben(x,null,ev.data.stuecke||stellen(x,16000),sprache);postMessage({art:'fertig',text:r});return}
+    if(nurText){const x=rate(links,ev.data.rate,16000);// mix: die ganze Aufnahme dazu, wenn die Stimme schon getrennt vorliegt
+      const y=ev.data.mix?rate(ev.data.mix,ev.data.rate,16000):null,r=await aufschreiben(y||x,y&&x,ev.data.stuecke||stellen(x,16000),sprache,ev.data.gross,ev.data.hinweis,ev.data.dreimal);postMessage({art:'fertig',text:r});return}
     if(ev.data.nurToene){postMessage({art:'fertig',toene:await toene(rate(links,ev.data.rate,16000),p=>sag('toene',p))});return}
     // Drei Stufen: Handys nehmen das kleine Trennwerk. Rechner nehmen ein besseres und holen danach die Hauptstimme aus dem Gesang heraus.
     const stufe=ev.data.stufe||'klein',n=links.length,mono16=(a,b)=>{const m=new Float32Array(n);for(let i=0;i<n;i++)m[i]=(a[i]+b[i])/2;return rate(m,44100,16000)};let a,b,h16=null,neben=null;
-    if(stufe==='klein'){const mS=await auf(await hole('stimme.onnx',0,2)),mR=await auf(await hole('rest.onnx',1,2));[a,b]=await trenne(links,rechts,mS,mR);await mS.release();await mR.release()}
+    if(stufe==='klein'){const mS=await werk('stimme',0,2),mR=await werk('rest',1,2);[a,b]=await trenne(links,rechts,mS,mR);await mS.release();await mR.release()}
     else{
-      const name=stufe==='gross'?'mdx-gross':'mdx-schnell',m=await aufGrafik(await hole(name+'.onnx',0,2));[a,b]=await mdx(name,links,rechts,m,p=>sag('trennen',p*.5));await m.release();
-      const h=await aufGrafik(await hole('mdx-haupt.onnx',1,2)),[c,d]=await mdx('mdx-haupt',a,b,h,p=>sag('trennen',.5+p*.5));await h.release();const l=new Float32Array(n),r=new Float32Array(n);for(let i=0;i<n;i++){l[i]=a[i]-c[i];r[i]=b[i]-d[i]}h16=mono16(l,r);neben=await toene(mono16(c,d));
+      const name=stufe==='gross'?'mdx-gross':'mdx-schnell',m=await werk(name,0,2,aufGrafik);[a,b]=await mdx(name,links,rechts,m,p=>sag('trennen',p*.5));await m.release();
+      const h=await werk('mdx-haupt',1,2,aufGrafik),[c,d]=await mdx('mdx-haupt',a,b,h,p=>sag('trennen',.5+p*.5));await h.release();const l=new Float32Array(n),r=new Float32Array(n);for(let i=0;i<n;i++){l[i]=a[i]-c[i];r[i]=b[i]-d[i]}h16=mono16(l,r);neben=await toene(mono16(c,d));
     }
     const rest=new Int16Array(n*2);for(let i=0;i<n;i++){rest[2*i]=Math.max(-1,Math.min(1,links[i]-a[i]))*32767;rest[2*i+1]=Math.max(-1,Math.min(1,rechts[i]-b[i]))*32767}
     const s16=mono16(a,b),x16=mono16(links,rechts),m22=new Float32Array(n>>1);for(let i=0;i<m22.length;i++)m22[i]=(a[2*i]+b[2*i]+a[2*i+1]+b[2*i+1])/4;
