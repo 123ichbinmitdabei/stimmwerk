@@ -1202,7 +1202,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='7.0.0';
+const FASSUNG='7.1.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -5538,7 +5538,7 @@ function einstellungen(){
       el('div.eng',el('h3','Klappt etwas nicht?'),el('p.leise','Die Geräteprüfung zeigt, was Mikrofon, Ton und KaraFun auf deiner Box tun.'),el('div',knopf('Gerät prüfen',()=>gehe('pruefung')))),
       el('div.eng',el('h3','Sicherung'),el('p.leise','Der Fortschritt liegt nur auf diesem Gerät. Die Sicherung enthält auch deine eigenen Lieder und Texte, nur keine Musikdateien.'),el('div.zeile',knopf('Sicherung speichern',sicherung),knopf('Sicherung laden',()=>datei.click()),datei)),
       el('details',el('summary','Datenschutz'),el('div.eng.klein.leise',el('p','Name, Fortschritt, Aufnahmen und eigene Lieder bleiben auf diesem Gerät. Auch beim Einlesen rechnet dein Gerät selbst. Stimmwerk schickt nichts davon weg, zählt keine Besuche und setzt keine Cookies.'),window.BEILAGEN&&el('p','Die Seite liegt bei GitHub Pages. GitHub sieht beim Laden deine Internetadresse, wie jede Seite im Netz. Löschst du im Browser die Daten dieser Seite, ist auch dein Fortschritt weg. Sichere ihn vorher.'),el('p','Andere Anbieter fragt Stimmwerk erst, wenn du es willst: KaraFun beim Steuern und Suchen, GitHub, Wikimedia und Openverse bei Liedern aus dem Netz.'))),
-      el('details',el('summary','Quellen und Lizenzen'),el('div.eng.klein.leise',el('p','Schrift: Caprasimo von Phaedra Charles und Flavia Zimbardi, SIL Open Font License.'),el('p','Alte Melodien: Essener Volksliedsammlung (Helmut Schaffrath, Ewa Dahlig-Turek), ABC-Fassung von Seymour Shlien, über music21. Nur für nicht gewerbliche Nutzung.'),el('p','Sprecherstimmen: künstlich erzeugt mit Supertonic 3 von Supertone, MIT-Lizenz.'),el('p','QR-Code: qrcode-generator von Kazuhiko Arase, MIT-Lizenz.'),el('p','Kunstlieder: OpenScore Lieder Corpus, CC0.'),el('p','Englische Lieder und vierstimmige Sätze: Benjamin Bloomfield, lilypond-songs, gemeinfrei.'),el('p','Hörwerk: Spleeter von Deezer und Whisper von OpenAI, beide MIT-Lizenz. Personen unterscheiden: WeSpeaker, Apache-2.0, trainiert mit VoxCeleb, CC BY 4.0. Gerechnet wird mit sherpa-onnx (Apache-2.0) und ONNX Runtime (MIT).'),el('p','Aufnahmen: UltraStar-Deluxe/songs, Lizenz und Künstler stehen bei jedem Lied.'))),
+      el('details',el('summary','Quellen und Lizenzen'),el('div.eng.klein.leise',el('p','Schrift: Caprasimo von Phaedra Charles und Flavia Zimbardi, SIL Open Font License.'),el('p','Alte Melodien: Essener Volksliedsammlung (Helmut Schaffrath, Ewa Dahlig-Turek), ABC-Fassung von Seymour Shlien, über music21. Nur für nicht gewerbliche Nutzung.'),el('p','Sprecherstimmen: künstlich erzeugt mit Supertonic 3 von Supertone, MIT-Lizenz.'),el('p','QR-Code: qrcode-generator von Kazuhiko Arase, MIT-Lizenz.'),el('p','Kunstlieder: OpenScore Lieder Corpus, CC0.'),el('p','Englische Lieder und vierstimmige Sätze: Benjamin Bloomfield, lilypond-songs, gemeinfrei.'),el('p','Hörwerk: Spleeter von Deezer und Whisper von OpenAI, beide MIT-Lizenz. Am PC trennen Modelle aus Ultimate Vocal Remover (UVR) von Anjok07, aufufr und TRvlvr, nach dem MDX-Net-Verfahren von KUIELab. Tonhöhen: SwiftF0 von Lars Nieradzik, MIT-Lizenz. Personen unterscheiden: WeSpeaker, Apache-2.0, trainiert mit VoxCeleb, CC BY 4.0. Gerechnet wird mit sherpa-onnx (Apache-2.0) und ONNX Runtime (MIT).'),el('p','Aufnahmen: UltraStar-Deluxe/songs, Lizenz und Künstler stehen bei jedem Lied.'))),
       el('details',el('summary','Lichter der Box'),el('p.klein.leise','Die Lichter kann Stimmwerk nicht steuern, Ikarao gibt anderen Apps dafür keinen Zugang. Hat dein Gerät ein Lichtprogramm, das der Musik folgt, dann folgt es auch der Begleitung aus Stimmwerk.')),
       el('p.klein.leise',`Stimmwerk ${FASSUNG}${G?', '+G.geraetename():''}. Ins Internet geht die App nur, wenn du ein Lied oder den Katalog holst. Handy und PC erreichen sie nur, solange du die Verbindung geöffnet hast. Deine Aufnahmen bleiben auf dem Gerät.`)))];
 }
@@ -7115,6 +7115,17 @@ function textzeilenAus(roh){
   return {zeilen:aus,sprache:/^en/i.test(sprache)?'en':/^de/i.test(sprache)?'de':sprache};
 }
 const silbenVon=(x,englisch)=>x.split(/\s+/).flatMap(w=>{if(!/[\p{L}\d]/u.test(w))return [];return (englisch?trenneEnglisch(w):trenneWort(w)).filter(Boolean).map((q,k)=>({s:q,fuge:k>0}))});
+/** Wie ähnlich zwei Wörter klingen, 0 bis 1. */
+function aehnlich(a,b){if(a===b)return 1;const n=a.length,m=b.length;if(!n||!m)return 0;let v=Array.from({length:m+1},(_,j)=>j);for(let i=1;i<=n;i++){const z=[i];for(let j=1;j<=m;j++)z.push(Math.min(v[j]+1,z[j-1]+1,v[j-1]+(a[i-1]===b[j-1]?0:1)));v=z}return 1-v[m]/Math.max(n,m)}
+/** Der Titel kommt im Text meistens vor. Klingt etwas Gehörtes fast genauso, war er gemeint: aus „Verdäch dich“ wird „Verdächtig“. Nur bei Titeln, die lang genug sind, und nur, wenn es mehrmals vorkommt. */
+function titelEinsetzen(zeilen,titel){
+  const roh=String(titel||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim(),tw=roh.split(/\s+/).filter(w=>/\p{L}/u.test(w)),kern=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,''),ziel=tw.map(kern).join('');if(ziel.length<8||tw.length>4)return zeilen;
+  const alle=[],funde=[];zeilen.forEach((z,i)=>{const w=z[2].split(' ');for(let a=0;a<w.length;a++)for(let n=Math.max(1,tw.length-1);n<=tw.length+1&&a+n<=w.length;n++){const s=aehnlich(w.slice(a,a+n).map(kern).join(''),ziel);if(s>=.7)alle.push({i,a,n,s})}});
+  for(const f of alle.sort((p,q)=>q.s-p.s))if(!funde.some(g=>g.i===f.i&&f.a<g.a+g.n&&g.a<f.a+f.n))funde.push(f);funde.sort((p,q)=>p.i-q.i||p.a-q.a);
+  if(funde.length<2||!funde.some(f=>f.s<1))return zeilen;const aus=zeilen.map(z=>[...z]);
+  for(const f of funde.reverse())if(f.s<1){const w=aus[f.i][2].split(' '),alt=w.slice(f.a,f.a+f.n),ende=/[^\p{L}\p{N}]*$/u.exec(alt[alt.length-1])[0],neu=tw.map(x=>x.replace(/[^\p{L}\p{N}’'-]/gu,''));if(/^\p{Ll}/u.test(alt[0])&&tw.length>1)neu[0]=neu[0].toLowerCase();neu[neu.length-1]+=ende;w.splice(f.a,f.n,...neu);aus[f.i][2]=w.join(' ')}
+  return aus;
+}
 /** Zusammenhängende Zeilen teilen sich ihre Zeit nach Silben auf, dann bekommt jede Silbe genau einen Ton aus der Stimmspur. */
 function liedAusSpur(spur,zeilen,englisch){
   const aus=[],bloecke=[];let satz=0;zeilen.forEach(([a,e,x])=>{const s=silbenVon(x,englisch);if(!s.length)return;const b=bloecke[bloecke.length-1];if(b&&a-b.e<.05&&e-b.a<24)Object.assign(b,{e,z:[...b.z,s]});else bloecke.push({a,e,z:[s]})});
@@ -7164,8 +7175,13 @@ const Einlesen={
   /** PC und Handy rechnen im Browser. */
   async imBrowser(b,sprache,auftrag){
     const L=b.getChannelData(0).slice(),R=b.numberOfChannels>1?b.getChannelData(1).slice():L.slice();let g=null;
-    const r=await Hoerwerk.ruf({links:L,rechts:R,sprache,gross:!!auftrag.gross,nurTrennen:!!auftrag.zeilen},(s,p)=>this.sag(s,p),d=>g=d,[L.buffer,R.buffer]);
-    return {roh:r.text?{abschnitte:r.text.abschnitte.map(a=>({ab:a.ab,bis:a.bis,guete:a.guete,antwort:{lang:a.sprache,text:a.stuecke.map(s=>s[2]).join(' '),segment_texts:a.stuecke.map(s=>s[2]),segment_timestamps:a.stuecke.map(s=>s[0]),segment_durations:a.stuecke.map(s=>s[1]-s[0])}}))}:{abschnitte:[]},stimme:g.stimme,rest:g.rest};
+    const r=await Hoerwerk.ruf({links:L,rechts:R,sprache,gross:!!auftrag.gross,stufe:Hoerwerk.grossGeht()?(auftrag.gross?'gross':'schnell'):'klein',hinweis:titelhinweis(auftrag),nurTrennen:!!auftrag.zeilen},(s,p)=>this.sag(s,p),d=>g=d,[L.buffer,R.buffer]);
+    return {roh:r.text?{abschnitte:r.text.abschnitte.map(a=>({ab:a.ab,bis:a.bis,guete:a.guete,antwort:{lang:a.sprache,text:a.stuecke.map(s=>s[2]).join(' '),segment_texts:a.stuecke.map(s=>s[2]),segment_timestamps:a.stuecke.map(s=>s[0]),segment_durations:a.stuecke.map(s=>s[1]-s[0])}}))}:{abschnitte:[]},stimme:g.stimme,rest:g.rest,toene:g.toene,haupt:g.haupt,neben:g.neben};
+  },
+  /** Die Linie der Hauptstimme. Fällt das Tonwerk aus, etwa weil auf der Box der Speicher knapp ist, misst die App allein. */
+  async melodie(x,g){
+    let T=g.toene;if(!T)try{T=await Hoerwerk.toene(x,22050)}catch(e){if(e.abbruch)throw e;console.warn('Tonwerk fällt aus',e);return tonspur(x,22050,p=>this.sag('toene',p*.4))}
+    return melodieAus(T,g.haupt,g.haupt?null:await tonrahmenRoh(x,22050,T.length/10,p=>this.sag('toene',p*.4)));
   },
   /** auftrag: {blob oder puffer, titel, von, sprache, text (Zeilen), zeilen ([ab,bis,Text], wenn die Zeiten schon bekannt sind), gross}. Liefert die Kennung des neuen Liedes. */
   async start(auftrag){
@@ -7175,10 +7191,10 @@ const Einlesen={
       const b=auftrag.puffer||await new OfflineAudioContext(2,1,44100).decodeAudioData(await blob.arrayBuffer()).catch(()=>{throw new Error('Diese Datei kann ich nicht lesen. Nimm MP3, OGG, M4A oder WAV.')});
       if(b.duration>600)throw new Error('Das Lied ist länger als zehn Minuten.');if(b.duration<5)throw new Error('Die Aufnahme ist kürzer als fünf Sekunden.');l.dauer=b.duration;
       const g=G?await this.aufDerBox(b,sprache,l):await this.imBrowser(b,sprache,auftrag);if(!g||this.lauf!==l)return null;
-      this.sag('toene',0);const x=g.stimme,spur=await tonspur(x,22050,p=>this.sag('toene',p*.4)),t=textzeilenAus(g.roh);let zeilen=auftrag.zeilen||t.zeilen,abgleich=null;const eigene=(auftrag.text||[]).length?auftrag.text:null;
+      this.sag('toene',0);const x=g.stimme,spur=await this.melodie(x,g),t=textzeilenAus(g.roh);t.zeilen=titelhinweis(auftrag)?titelEinsetzen(t.zeilen,titel):t.zeilen;let zeilen=auftrag.zeilen||t.zeilen,abgleich=null;const eigene=(auftrag.text||[]).length?auftrag.text:null;
       if(eigene&&!auftrag.zeilen){abgleich=legeTextAn(t.zeilen,eigene);if(abgleich.zeilen.length)zeilen=abgleich.zeilen}
       const en=(sprache||t.sprache||(auftrag.text||auftrag.zeilen?englischerText((eigene||auftrag.zeilen.map(z=>z[2])).join(' ')):''))==='en',noten=vereineLied(zeilen.length?null:await hoereSpur(x,22050,()=>{}),zeilen,en,spur);
-      const zweit=zweiteStimmeAus(noten,await zweiteSpur(x,22050,spur,p=>this.sag('toene',.4+p*.2))),wer=await Hoerwerk.personen(x,22050,noten,(s,p)=>this.sag('toene',.6+p*.2));if(this.lauf!==l)return null;
+      const zweit=zweiteStimmeAus(noten,g.neben?nebenlinie(spur,g.haupt,g.neben):await zweiteSpur(x,22050,spur,p=>this.sag('toene',.4+p*.2)),!!g.neben),wer=await Hoerwerk.personen(x,22050,noten,(s,p)=>this.sag('toene',.6+p*.2));if(this.lauf!==l)return null;
       const m=new Float32Array(g.rest.length>>2);for(let i=0;i<m.length;i++)m[i]=(g.rest[4*i]+g.rest[4*i+1]+g.rest[4*i+2]+g.rest[4*i+3])/131072;const ak=await hoereAkkorde(m,22050,p=>this.sag('toene',.8+p*.15));
       bank={...leereBank(),titel,von:auftrag.von||'',noten,musik:await kleineMusik(g.rest),musikname:'Begleitung ohne Gesang',original:blob||null,englisch:en,eingelesen:true,wer,akkorde:ak&&ak.akkorde,schlaege:ak&&ak.schlaege,
         stimmen:zweit.length>7?[{name:'Zweite Stimme',noten:zweit}]:[],unsicher:unsichereZeilen(zeilen,g.roh,abgleich)};
@@ -7188,6 +7204,8 @@ const Einlesen={
   },
   abbruch(){this.lauf=null;if(G)G.einlesenAbbruch();if(Hoerwerk.abbrechen)Hoerwerk.abbrechen()}
 };
+/** Nur ein Titel, den jemand vergeben hat, hilft beim Verstehen. „Aufnahme 3“ und Dateinamen mit Nummern nicht. */
+const titelhinweis=a=>{const t=String(a.titel||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/^\d+[\s.\-]+/,'').trim();return !t||/^(aufnahme|track|titel|audio|mein lied|unbekannt)\b|\d{4,}|_/i.test(t)?'':t+(a.von?', '+a.von:'')+'.'};
 const englischerText=t=>(t.match(/\b(the|and|you|my|of|to|in|is|me|for|on|love)\b/gi)||[]).length>(t.match(/\b(und|ich|der|die|das|nicht|ist|du|ein|mein|zu|auf)\b/gi)||[]).length?'en':'de';
 /** Zeilen, bei denen sich das Schreibwerk nicht sicher war. Sie stehen beim Lied oben zum Nachsehen. */
 function unsichereZeilen(zeilen,roh,abgleich){
@@ -8712,7 +8730,7 @@ SEITEN.holen=()=>{
       el('div.zeile',dateiKnopf('Dateien auswählen',nimm,true,'.haupt'),!G&&'webkitdirectory' in ordner&&!/iPhone|iPad|Android/i.test(navigator.userAgent)&&knopf('Ganzen Ordner auswählen',()=>ordner.click()),ordner,st),
       el('p.leise',`${G?'':'Du kannst Dateien auch einfach auf diese Seite ziehen. '}Musik: MP3, M4A, OGG, FLAC, WAV, auch Videos. Noten: MIDI, MusicXML, MuseScore, ABC, UltraStar. Text: TXT, LRC, Untertitel. Dazu ZIP und Liedpakete. Was zusammengehört, finde ich am Namen.`),
       kann&&el('div.zwei',el('div.stapel',el('div.eng',el('h3','In welcher Sprache wird gesungen?'),auswahl([['','Selbst erkennen'],['de','Deutsch'],['en','Englisch']],holWahl.sprache,w=>holWahl.sprache=w)),
-          gross&&el('div.eng',el('h3','Wie genau?'),auswahl([[true,'Gründlich'],[false,'Schnell']],holWahl.gross,w=>holWahl.gross=w),el('p.klein.leise','Gründlich versteht deutlich mehr Text und braucht ungefähr doppelt so lange. Beim ersten Mal lädt es 430 MB, danach nichts mehr. Schnell lädt 140 MB.')),
+          gross&&el('div.eng',el('h3','Wie genau?'),auswahl([[true,'Gründlich'],[false,'Schnell']],holWahl.gross,w=>holWahl.gross=w),el('p.klein.leise','Gründlich trennt sauberer, hört jede Stelle dreimal und lässt die drei Fassungen abstimmen. Das dauert länger. Beim ersten Mal lädt es bis zu 490 MB, Schnell bis zu 170 MB. Danach nichts mehr.')),
           !gross&&!G&&el('p.klein.leise','Beim ersten Mal lädt das Rechenwerk 140 MB, am besten im WLAN. Danach geht es ohne Internet. Auf einem älteren Handy kann der Speicher knapp werden, am PC geht es sicherer.')),
         el('details',{open:holWahl.text?'':null},el('summary','Ich habe den Text schon'),el('div.eng',el('p.leise','Dann stimmt jedes Wort, und ich höre nur noch, wann es kommt. Gilt für das nächste Lied.'),el('label.feld','Text',text)))),
       el('h2','Weitere Wege'),
@@ -8725,7 +8743,7 @@ SEITEN.holen=()=>{
         G&&weg1('party','Vom Handy oder PC schicken','Auch fertige Liedpakete, die dein PC gerechnet hat.',knopf('Handy verbinden',()=>gehe('funk'))),
         weg1('werte','Schritt für Schritt','Musik, Noten und Text einzeln zusammenstellen, Töne aus zwei Fassungen herausrechnen.',knopf('Eigenes Lied anlegen',()=>gehe('neueslied')))),
       Eingang.fertig.length?el('section.eng',el('h2','Gerade hereingekommen'),el('ul.liste',Eingang.fertig.slice(0,30).map(x=>el('li',el('div.reihe.ohne',el('span',el('b',x.titel),x.fehler&&el('span.warn.klein',x.fehler)),el('div.zeile',x.id?knopf('Öffnen',()=>gehe('stueck',x.id)):knopf('Noch einmal',()=>{Eingang.fertig=Eingang.fertig.filter(y=>y!==x);Eingang.dazu(x.auftrag);zeig()}))))))):null,
-      el('details',el('summary','Wie gut klappt das?'),el('ul.punkteliste',el('li','Eine klare Stimme mit deutlichem Text gelingt gut. Schneller Sprechgesang, Chöre und viel Hall machen Mühe.'),el('li','Singen mehrere abwechselnd, ordne ich jeder Zeile eine Person zu. Singen zwei zugleich, schreibe ich die zweite Stimme mit auf, wo sie deutlich zu hören ist.'),el('li','Falsche Wörter besserst du in der Textwerkstatt aus, falsche Töne unter „Töne nachbessern“.'),el('li','Alles bleibt auf diesem Gerät. Eingelesene Lieder sind nur für dich zu Hause, gib geschützte Musik nicht weiter.')))].filter(Boolean));
+      el('details',el('summary','Wie gut klappt das?'),el('ul.punkteliste',el('li','Eine klare Stimme mit deutlichem Text gelingt gut. Schneller Sprechgesang, Chöre und viel Hall machen Mühe.'),el('li','Singen mehrere abwechselnd, ordne ich jeder Zeile eine Person zu. Singen zwei zugleich, trenne ich am PC die Hauptstimme von der zweiten und schreibe beide auf. Ist die zweite sehr leise, entgeht sie mir.'),el('li','Falsche Wörter besserst du in der Textwerkstatt aus, falsche Töne unter „Töne nachbessern“.'),el('li','Alles bleibt auf diesem Gerät. Eingelesene Lieder sind nur für dich zu Hause, gib geschützte Musik nicht weiter.')))].filter(Boolean));
   }
   Eingang.zeig=()=>{if(!weg)zeig()};zeig();const u=setInterval(()=>{if(Einlesen.lauf&&!Einlesen.hoerer)zeig()},500);setTimeout(()=>{raeumeAuf=()=>{weg=true;clearInterval(u);Einlesen.hoerer=null;Eingang.zeig=null;if(nimmt)nimmt.weg()}});return h;
 };
@@ -8916,12 +8934,14 @@ const Hoerwerk={
   /** Gibt einen Auftrag ab. zeig(stufe,anteil), zwischen(ergebnis) kommt, sobald Stimme und Musik getrennt sind. */
   async ruf(auftrag,zeig=()=>{},zwischen=()=>{},uebergabe=[]){
     if(this.arbeiter)throw new Error('Es wird gerade schon gerechnet.');
-    const t=await this.teile(['hoerwerk.js','ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm','abdruck.onnx']);
+    const t=await this.teile(['hoerwerk.js','ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm','abdruck.onnx','tonhoehe.onnx']);
     const w=this.arbeiter=new Worker(G?this.dateien['hoerwerk.js']:this.ordner()+'hoerwerk.js?'+FASSUNG);
     try{return await new Promise((ok,nein)=>{this.abbrechen=()=>nein(Object.assign(new Error('Abgebrochen.'),{abbruch:true}));w.onerror=e=>nein(new Error('Das Rechenwerk ist ausgefallen: '+(e.message||'vermutlich reicht der Speicher nicht')));
       w.onmessage=({data:d})=>{if(d.art==='stand')zeig(d.stufe,d.p);else if(d.art==='getrennt')zwischen(d);else if(d.art==='fehler')nein(new Error(d.text));else if(d.art==='fertig')ok(d)};
-      w.postMessage({...t,faeden:window.crossOriginIsolated?klemme((navigator.hardwareConcurrency||2)-1,1,4):1,...auftrag},uebergabe)})}finally{w.terminate();this.arbeiter=null;this.abbrechen=null}
+      w.postMessage({...t,faeden:window.crossOriginIsolated?klemme(Math.ceil((navigator.hardwareConcurrency||2)/2),1,8):1,...auftrag},uebergabe)})}finally{w.terminate();this.arbeiter=null;this.abbrechen=null}
   },
+  /** Tonhöhen der Stimme, auch auf der Box. */
+  async toene(x,rate){return (await this.ruf({links:x,rate,nurToene:true})).toene},
   /** Wer singt welche Zeile? Liefert je Zeile eine Nummer oder null. Klappt es nicht, ist das Lied trotzdem brauchbar. */
   async personen(x,rate,noten,zeig){
     if(!G&&!this.kann())return null;const z=zeilenVon(noten),l=z.map((q,i)=>[i,q[0].t,q[q.length-1].t+q[q.length-1].d]).filter(q=>q[2]-q[1]>1.1);if(l.length<6)return null;
@@ -8998,8 +9018,9 @@ async function zweiteSpur(x,rate,spur,zeig=()=>{}){
   }
   const m=tonweg(kand,laut);return spur.map((f,k)=>({t:f.t,a:f.m===null?null:roh[k][0],b:m[k],q:roh[k][1],pegel:f.pegel}));
 }
-/** Legt die zweite Stimme auf dieselben Silben wie die erste. Zeilen, in denen nur ab und zu etwas mitklingt, bleiben einstimmig. */
-function zweiteStimmeAus(noten,spur){
+/** Legt die zweite Stimme auf dieselben Silben wie die erste. Zeilen, in denen nur ab und zu etwas mitklingt, bleiben einstimmig.
+    getrennt: Die zweite Stimme kommt aus einer eigenen Spur, dann genügt weniger als Beleg. */
+function zweiteStimmeAus(noten,spur,getrennt=false){
   const aus=[],hop=spur.length>1?spur[1].t-spur[0].t:.02;let k=0;
   for(const z of zeilenVon(noten)){
     const neu=[];let da=0,zahl=0;
@@ -9007,10 +9028,10 @@ function zweiteStimmeAus(noten,spur){
       while(k>0&&spur[k-1]&&spur[k-1].t>n.t)k--;while(k<spur.length&&spur[k].t<n.t)k++;const f=[];for(let i=k;i<spur.length&&spur[i].t<n.t+n.d;i++)if(spur[i].a!==null)f.push(spur[i]);
       if(n.art!=='n'||f.length*hop<.07)continue;zahl+=n.d;
       // Gezählt wird die Höhe, die nicht zur ersten Stimme gehört, egal welche von beiden gerade lauter war.
-      const m=f.flatMap(q=>q.b===null?[]:Math.abs(q.b-n.m)<1.3?(Math.abs(q.a-n.m)<1.3?[]:[q.a]):[q.b]);if(m.length<f.length*.35)continue;
+      const m=f.flatMap(q=>q.b===null?[]:Math.abs(q.b-n.m)<1.3?(Math.abs(q.a-n.m)<1.3?[]:[q.a]):[q.b]);if(m.length<f.length*(getrennt?.28:.35))continue;
       const w=quantil(m,.5),nah=m.filter(q=>Math.abs(q-w)<.8).length;if(nah<m.length*.55||nah<f.length*.28)continue;neu.push({...n,m:Math.round(w),art:'n'});da+=n.d;
     }
-    if(neu.length>=3&&da>zahl*.5)aus.push(...neu);
+    if(neu.length>=(getrennt?2:3)&&da>zahl*(getrennt?.3:.5))aus.push(...neu);
   }
   return aus;
 }
@@ -9247,6 +9268,39 @@ async function duettEinMikro(l,st,namen,raus){
   const pl=a.klicks.map(([k,q])=>[t0+k,x=>Klang.klick(x,q)]);for(const [i,x] of [a,b].entries())if(S.profil.leit)x.noten.forEach(n=>pl.push([t0+n.t,z=>Band.ton(i?'floete':'klarinette',n.m,z,n.d,S.profil.leit*.32,i?.4:-.4,.1)]));pl.push(...arrangiere(a,stil).map(([t,f])=>[t0+t,f]));Klang.plane(pl,Klang.vorlauf);let nr=0;
   (function mal(){const t=jetzt();bahn.forEach(x=>x.male(t));text.folge(t-t0);if(++nr%8===0)lauf.forEach((x,i)=>{x.pruefeSatz(t,mass);pkt[i].textContent=zahl(Math.round(x.stand/10)*10)});
     if(t-t0>a.ende+D.geraet.verzug/1000){const r=lauf.map((x,i)=>bewerteNoten([a,b][i].noten.map(n=>({...n})),x.inNotenzeit(),mass));verlasse();merkeParty(r[0],lauf[0]);gehe('sieger',namen.map((n,i)=>({name:n,punkte:r[i].punkte})),`Zweistimmig: ${l.titel}`);return}bild=requestAnimationFrame(mal)})();
+}
+
+/* ---------- Die Melodie aus dem, was das Hörwerk an Tönen gefunden hat ----------
+   SwiftF0 nennt je 16 Millisekunden bis zu vier mögliche Töne. Hier wird daraus eine zusammenhängende Linie, ohne Oktavsprünge und Ausreißer. */
+const TONRAHMEN=.016;
+/** Mögliche Töne eines Rahmens als [Höhe, Zweifel]. */
+function tonwahl(T,i,plus=0){const l=[],c=T[i*10];for(let k=0;k<4;k++){const s=T[i*10+3+2*k];if(s>.002)l.push([T[i*10+2+2*k],-.25*Math.log10(s)+.5*Math.max(0,.5-c)+plus])}return l}
+/** haupt: die Hauptstimme allein, alle: der ganze Gesang, roh: Kandidaten der eigenen Messung (Yin) je Rahmen. Nur alle muss da sein. Liefert {t,m,pegel,klar}. */
+function melodieAus(alle,haupt,roh){
+  const T=haupt||alle,n=Math.floor(T.length/10),wege=[];let vor=[[null,0]];
+  for(let i=0;i<n;i++){
+    let c=T[i*10],l=tonwahl(T,i);
+    // Verschluckt die Trennung eine Stelle ganz, gilt der gesamte Gesang.
+    if(haupt&&(c<.35||haupt[i*10+1]<alle[i*10+1]*.3)){l=[...l,...tonwahl(alle,i,.12)];c=Math.max(c,alle[i*10]*.8)}
+    if(roh&&roh[i])for(const [m,k] of roh[i]){const g=l.find(q=>Math.abs(q[0]-m)<.6);if(g)g[1]=Math.max(0,g[1]-.12);else l.push([m,k+.15]);if(k<.15)c=Math.max(c,.45)}
+    const z=[[null,Math.min(1.2,1.33*c)],...l],neu=[],weg=[];
+    for(const [m,k] of z){let b=1e9,bi=0;for(let j=0;j<vor.length;j++){const [q,w]=vor[j],s=m===null||q===null?(m===q?0:.22):Math.min(.75,Math.abs(m-q)<.6?Math.abs(m-q)*.05:.06+Math.abs(m-q)*.055);if(w+s<b){b=w+s;bi=j}}neu.push([m,b+k]);weg.push(bi)}
+    vor=neu;wege.push([z,weg,c]);
+  }
+  let j=0;vor.forEach((v,k)=>{if(v[1]<vor[j][1])j=k});const aus=new Array(n);for(let i=n-1;i>=0;i--){const [z,weg,c]=wege[i];aus[i]={t:(i+.5)*TONRAHMEN-.008,m:z[j][0],pegel:T[i*10+1],klar:c};j=weg[j]}return aus;
+}
+/** Die eigene Messung (Yin) im selben Raster. Bei der einfachen Trennung findet sie Töne, die SwiftF0 im Rest der Musik überhört. */
+async function tonrahmenRoh(x,rate,n,zeig=()=>{}){
+  const W=Math.round(FENSTER*rate),ab=i=>Math.round(i*TONRAHMEN*rate-W/2),pegel=[];for(let i=0;i<n;i++){let e=0;for(let j=Math.max(0,ab(i)),z=Math.min(x.length,ab(i)+W);j<z;j++)e+=x[j]*x[j];pegel.push(Math.sqrt(e/W))}
+  const g=Math.max(.0015,(quantil(pegel,.95)||0)*.05),aus=[];let pause=performance.now();
+  for(let i=0;i<n;i++){const s=ab(i);aus.push(pegel[i]>g&&s>=0&&s+W<=x.length?tonkandidaten(x.subarray(s,s+W),rate):null);if(performance.now()-pause>40){zeig(i/n);await new Promise(ok=>setTimeout(ok));pause=performance.now()}}
+  return aus;
+}
+/** Die zweite Stimme liegt schon getrennt vor. Was darin genauso hoch ist wie die erste, ist nur ein Rest von ihr. Gleiche Form wie zweiteSpur. */
+function nebenlinie(spur,haupt,neben){
+  const l=melodieAus(neben),laut=quantil(spur.filter(f=>f.m!==null).map(f=>f.pegel),.6)||.01;
+  return spur.map((f,i)=>{const q=l[i],b=q&&q.m!==null&&q.pegel>laut*.045&&q.klar>.3?q.m:null;if(f.m===null)return {t:f.t,a:null,b:null,q:0,pegel:f.pegel};
+    const d=b===null?0:Math.abs(b-f.m),okt=Math.abs(d-12)<.8||Math.abs(d-24)<.8;return {t:f.t,a:f.m,b:b!==null&&d>1.4&&!(okt&&q.pegel<f.pegel*.35)?b:null,q:q?q.pegel/Math.max(1e-5,f.pegel):0,pegel:f.pegel}});
 }
 
 /* ---------- Verbindung zum Gerät und Start ---------- */
