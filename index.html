@@ -431,6 +431,51 @@ class Tonfolger{
   }
 }
 
+/* ---------- Musikfilter: die eigene Musik aus dem Mikrofon rechnen ----------
+   Was aus dem Lautsprecher kommt, ist genau bekannt. Wie Lautsprecher, Raum und Mikrofon es verändern, lernt ein Kalman-Filter im Frequenzbereich laufend mit
+   (Enzner und Vary 2006, hier in Teilstücken). Er schätzt für jede Frequenz selbst, wie sicher er ist, und lernt kaum, solange laut gesungen wird. */
+function schnellFourier(n){
+  const c=new Float32Array(n/2),s=new Float32Array(n/2),r=new Uint32Array(n),b=Math.log2(n);for(let i=0;i<n/2;i++){c[i]=Math.cos(2*Math.PI*i/n);s[i]=Math.sin(2*Math.PI*i/n)}for(let i=0;i<n;i++){let x=i,y=0;for(let k=0;k<b;k++){y=y<<1|x&1;x>>=1}r[i]=y}
+  return (re,im)=>{for(let i=0;i<n;i++){const j=r[i];if(j>i){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+    for(let l=2;l<=n;l<<=1){const h=l>>1,w=n/l;for(let a=0;a<n;a+=l)for(let k=0,q=0;k<h;k++,q+=w){const i=a+k,j=i+h,x=re[j]*c[q]+im[j]*s[q],y=im[j]*c[q]-re[j]*s[q];re[j]=re[i]-x;im[j]=im[i]-y;re[i]+=x;im[i]+=y}}};
+}
+class Musikfilter{
+  /** teile: Länge des gelernten Raums in Blöcken von 512 Werten. rest: wie kräftig übrig gebliebene Musik gedämpft wird. */
+  constructor(teile=10,rest=4,traege=.999){
+    const L=this.L=512,N=this.N=1024,K=N/2+1;this.T=teile;this.A2=traege**2;this.rest=rest;this.F=schnellFourier(N);
+    const f=()=>Array.from({length:teile},()=>new Float32Array(K));this.Xr=f();this.Xi=f();this.Wr=f();this.Wi=f();this.P=f();for(const p of this.P)p.fill(1);
+    this.S=new Float32Array(K).fill(1e-3);this.re=new Float32Array(N);this.im=new Float32Array(N);this.x0=new Float32Array(L);this.e0=new Float32Array(L);this.y0=new Float32Array(L);this.ort=0;this.dran=0;this.leck=new Float32Array(K).fill(.05);
+    this.Yr=new Float32Array(K);this.Yi=new Float32Array(K);this.Er=new Float32Array(K);this.Ei=new Float32Array(K);this.D=new Float32Array(K);
+    this.fen=Float32Array.from({length:N},(_,i)=>Math.sin(Math.PI*(i+.5)/N));this.aus0=new Float32Array(L);this.vor=0;this.nach=0;
+  }
+  /** x: 512 Werte Musik, d: dieselben 512 Werte Mikrofon. Liefert das Mikrofon ohne Musik, um einen Block verspätet. In roh steht derselbe Block ohne Dämpfung, der klingt natürlicher und kommt in die Aufnahme. */
+  block(x,d){
+    const {L,N,T,F,re,im,S,D,Yr,Yi,Er,Ei}=this,K=N/2+1;this.ort=(this.ort+T-1)%T;const n=this.ort;
+    re.set(this.x0);re.set(x,L);im.fill(0);F(re,im);this.x0.set(x);this.Xr[n].set(re.subarray(0,K));this.Xi[n].set(im.subarray(0,K));
+    Yr.fill(0);Yi.fill(0);for(let t=0;t<T;t++){const a=this.Xr[(n+t)%T],b=this.Xi[(n+t)%T],u=this.Wr[t],v=this.Wi[t];for(let k=0;k<K;k++){Yr[k]+=a[k]*u[k]-b[k]*v[k];Yi[k]+=a[k]*v[k]+b[k]*u[k]}}
+    this.zurueck(Yr,Yi);const e=new Float32Array(L),y=new Float32Array(L);let pd=0,pe=0;for(let i=0;i<L;i++){y[i]=re[L+i];e[i]=d[i]-y[i];pd+=d[i]*d[i];pe+=e[i]*e[i]}
+    // Macht der Filter es schlimmer, gilt dieser Block nicht. So kann er nie Töne erfinden.
+    const gut=pe<=pd*1.05;this.vor=this.vor*.98+pd*.02;this.nach=this.nach*.98+(gut?pe:pd)*.02;
+    re.fill(0,0,L);re.set(e,L);im.fill(0);F(re,im);for(let k=0;k<K;k++){Er[k]=re[k];Ei[k]=im[k];S[k]=.9*S[k]+.1*(re[k]*re[k]+im[k]*im[k]);D[k]=2*S[k]+1e-9}
+    for(let t=0;t<T;t++){const a=this.Xr[(n+t)%T],b=this.Xi[(n+t)%T],p=this.P[t];for(let k=0;k<K;k++)D[k]+=(a[k]*a[k]+b[k]*b[k])*p[k]}
+    for(let t=0;t<T;t++){const a=this.Xr[(n+t)%T],b=this.Xi[(n+t)%T],p=this.P[t],u=this.Wr[t],v=this.Wi[t],A=this.A2;
+      for(let k=0;k<K;k++){const m=p[k]/D[k];u[k]+=m*(a[k]*Er[k]+b[k]*Ei[k]);v[k]+=m*(a[k]*Ei[k]-b[k]*Er[k]);p[k]=A*(1-.5*m*(a[k]*a[k]+b[k]*b[k]))*p[k]+(1-A)*(u[k]*u[k]+v[k]*v[k])}}
+    // Reihum wird je ein Teilstück auf seine Länge gestutzt, alle auf einmal wäre für die Box zu viel.
+    {const t=this.dran=(this.dran+1)%T;this.zurueck(this.Wr[t],this.Wi[t]);re.fill(0,L);im.fill(0);F(re,im);this.Wr[t].set(re.subarray(0,K));this.Wi[t].set(im.subarray(0,K))}
+    this.roh=this.e0.slice();return this.daempfe(gut?e:Float32Array.from(d),gut?y:y.fill(0));
+  }
+  zurueck(a,b){const {N,F,re,im}=this,K=N/2+1;for(let k=0;k<K;k++){re[k]=a[k];im[k]=-b[k]}for(let k=1;k<N/2;k++){re[N-k]=a[k];im[N-k]=b[k]}F(re,im);for(let i=0;i<N;i++)re[i]/=N}
+  /** Was der Filter nicht erwischt, liegt dort, wo die Musik laut ist. Diese Frequenzen werden leiser. */
+  daempfe(e,y){
+    const {L,N,F,re,im,fen}=this,K=N/2+1;if(!this.rest){const r=this.e0.slice();this.e0.set(e);return r}
+    const Q=this.Q||(this.Q=new Float32Array(K));for(let i=0;i<L;i++){re[i]=this.y0[i]*fen[i];re[L+i]=y[i]*fen[L+i]}im.fill(0);F(re,im);for(let k=0;k<K;k++)Q[k]=re[k]*re[k]+im[k]*im[k];
+    for(let i=0;i<L;i++){re[i]=this.e0[i]*fen[i];re[L+i]=e[i]*fen[L+i]}im.fill(0);F(re,im);const G=this.G||(this.G=new Float32Array(K)),l=this.leck;
+    for(let k=0;k<K;k++){const q=re[k]*re[k]+im[k]*im[k],v=q/(Q[k]+1e-9);l[k]=v<l[k]?l[k]*.9+v*.1:Math.min(1,l[k]*1.004+1e-5);const r=this.rest*l[k]*Q[k];G[k]=Math.max(.05,1-r/(q+1e-12))}
+    for(let k=0;k<K;k++){re[k]*=G[k];im[k]*=-G[k]}for(let k=1;k<N/2;k++){re[N-k]=re[k];im[N-k]=-im[k]}F(re,im);
+    const r=new Float32Array(L);for(let i=0;i<L;i++){r[i]=this.aus0[i]+re[i]/N*fen[i];this.aus0[i]=re[L+i]/N*fen[L+i]}this.e0.set(e);this.y0.set(y);return r;
+  }
+}
+
 /* ---------- Mikrofon ---------- */
 const FENSTER=.054,SCHRITT=.025;
 /** So laut soll normales Singen nach der Verstärkung sein. Alle Schwellen beziehen sich darauf. */
@@ -494,17 +539,30 @@ const Mikro={
   beginne(rate){
     if(this.kanaele===2&&this!==Zweitmikro){Zweitmikro.verst=this.verst;Zweitmikro.beginne(rate)}
     this.teiler=rate>=32000?2:1;this.rate=rate/this.teiler;this.zaehler=0;this.versatz=null;
+    this.fern=this===Mikro&&this.kanaele===1&&Ohr.da();if(this.fern){this.ohrnr=++Ohr.nr;this.ein=0;this.nachlauf=new Float32Array(0);Ohr.schick({art:'auf',nr:this.ohrnr,rate,teiler:this.teiler})}
     this.zuletzt=jetzt();this.puffer=new Float32Array(0);this.folger=new Tonfolger(this.rate);this.grund=0;this.an=true;
   },
   hole(){
     const s=G.tonHolen();if(!s)return;
-    const i=s.indexOf('|'),weg=Number(s.slice(0,i))/this.teiler;this.zaehler+=weg;
+    const i=s.indexOf('|'),weg=Number(s.slice(0,i))/this.teiler;
+    if(this.fern){Ohr.schick({art:'ton',nr:this.ohrnr,s:s.slice(i+1),weg,uhr:jetzt(),versatz:this.versatz,verst:this.verst,schwelle:Math.max(D.geraet.schwelle,this.grund||0)});return}
+    this.zaehler+=weg;
     const b=atob(s.slice(i+1)),n=b.length>>1,x=new Float32Array(n);
     for(let k=0;k<n;k++){let v=b.charCodeAt(2*k)|b.charCodeAt(2*k+1)<<8;if(v>32767)v-=65536;x[k]=v/32768}
     if(this.kanaele===1){this.fuettere(x);return}
     Zweitmikro.zaehler+=weg;const l=new Float32Array(n>>1),r=new Float32Array(n>>1);for(let k=0;k<n>>1;k++){l[k]=x[2*k];r[k]=x[2*k+1]}this.fuettere(l);Zweitmikro.fuettere(r);
   },
+  /** Was der Arbeiter zurückgibt: y ohne Musik für die Tonsuche, z für die Aufnahme, l die fertigen Rahmen mit Werten statt Sekunden. */
+  empfange(r){
+    if(!this.an||!this.fern||r.nr!==this.ohrnr)return;this.zaehler+=r.weg;this.ein+=r.weg+r.n;const y=r.y,z=r.z||y,alt=this.nachlauf,neu=new Float32Array(alt.length+y.length);neu.set(alt);neu.set(y,alt.length);
+    if(this.mitschnitt&&y.length&&this.mitschnitt.laenge<(this.mitschnitt.ganz?900:90)*this.rate){if(this.mitschnitt.ab==null)this.mitschnitt.ab=this.zaehler;this.mitschnitt.teile.push(this.mitschnitt.ganz?Int16Array.from(z,v=>klemme(v,-1,1)*32767):z.slice());this.mitschnitt.laenge+=y.length}
+    this.zaehler+=y.length;const abstand=r.uhr-this.ein/this.rate;this.versatz=this.versatz===null?abstand:Math.min(this.versatz+.0002,abstand);if(r.db!=null)Ohr.db=r.db;if(r.gefunden!==undefined)Ohr.gefunden=r.gefunden;
+    const W=Math.round(FENSTER*this.rate),anfang=this.zaehler-neu.length;this.zuletzt=jetzt();
+    for(const f of r.l){const a=Math.round(f.t-W/2)-anfang,x=a>=0&&a+W<=neu.length?neu.subarray(a,a+W):null;f.t=f.t/this.rate+this.versatz;if(x){this.pfeifwacht(x,f.pegel,f.t);if(this.farbe)this.farbe(x,f)}f.t-=this.roh?0:verzugMs()/1000;for(const h of this.hoerer)h(f)}
+    this.nachlauf=neu.slice(Math.max(0,neu.length-Math.round(.35*this.rate)));Ohr.pruefe(r.uhr);
+  },
   fuettere(x){
+    if(this.fern){const t=this.teiler,n=Math.floor(x.length/t),y=new Float32Array(n);for(let i=0;i<n;i++)y[i]=this.verst*(t===2?(x[2*i]+x[2*i+1])/2:x[i]);Ohr.schick({art:'ton',nr:this.ohrnr,x:y,weg:0,uhr:jetzt(),versatz:this.versatz,schwelle:Math.max(D.geraet.schwelle,this.grund||0)},[y.buffer]);return}
     const t=this.teiler,v=this.verst,n=Math.floor(x.length/t),alt=this.puffer,neu=new Float32Array(alt.length+n);
     neu.set(alt);
     for(let i=0;i<n;i++)neu[alt.length+i]=v*(t===2?(x[2*i]+x[2*i+1])/2:x[i]);
@@ -529,7 +587,7 @@ const Mikro={
     for(const f of l){f.t-=this.roh?0:verzugMs()/1000;for(const z of this.hoerer)z(f)}
   },
   /** Was vor dem ersten Ton aus dem Lautsprecher ins Mikrofon kommt, soll nicht als Gesang zählen. Wer im Vorspiel mitsummt, darf die Schwelle aber nicht verderben. */
-  lerneGrund(pegel){const q=quantil(pegel,.8);this.grund=q?Math.min(q*1.25,STIMMPEGEL*.3):0},
+  lerneGrund(pegel){const q=quantil(pegel,.8);this.grund=q?Math.min(q*1.25,STIMMPEGEL*(this.fern&&Ohr.db!=null?.15:.3)):0},
   /** Stellt die Verstärkung nach jedem Durchgang nach, damit auch leises Singen beim nächsten Mal sicher ankommt. */
   lernePegel(rahmen){
     const l=rahmen.filter(f=>f.m!==null).map(f=>f.pegel);if(l.length<80)return;
@@ -561,6 +619,91 @@ const Mikro={
 const Zweitmikro=Object.assign(Object.create(Mikro),{hoerer:new Set(),kanaele:1});
 
 
+/* ---------- Ohr: Tonsuche und Musikfilter in einem eigenen Faden ----------
+   Auf der Box rechnet das hier neben der Oberfläche her, damit weder das Bild stockt noch Töne verloren gehen. Die Klasse Ohrwerk läuft im Arbeiter, sonst nirgends. */
+class Ohrwerk{
+  constructor(o){Object.assign(this,o);this.L=512;this.MR=32000;this.musik=[];this.von=0;this.auf({rate:48000,teiler:2})}
+  auf(m){this.nr=m.nr;this.teiler=m.teiler;this.rate=m.rate/m.teiler;this.zaehler=0;this.ein=0;this.puffer=new Float32Array(0);this.folger=new Tonfolger(this.rate);this.filter=null;this.fifo=new Float32Array(0);this.halb=null}
+  /** Ein Stück Musik, einspurig mit 32 kHz. Alles vor mehr als 40 Sekunden wird vergessen. */
+  musikTeil(m){if(m.neu){this.musik=[];this.von=0;this.los=null;this.beende()}this.musik.push(m.x)}
+  beginn(m){
+    // Hat die Band gewartet, rückt die Musik nur auf der Uhr weiter. Was der Filter über den Raum weiß, bleibt.
+    if(this.filter&&this.los){this.fest-=m.t-this.los.t;this.los.t=m.t;return}
+    this.los={t:m.t,verzug:m.verzug};this.fest=null}
+  /** Hängt an, was noch im Filter steckt. */
+  beende(){if(this.filter){this.rest=new Float32Array(this.L+this.fifo.length);this.rest.set(this.filter.e0);this.rest.set(this.fifo,this.L);this.filter=null;this.fifo=new Float32Array(0)}}
+  musikAus(){this.los=null;this.musik=[];this.von=0;this.beende()}
+  /** Musik zu den Mikrofonwerten ab n, umgerechnet auf deren Rate. */
+  bezug(n,L){
+    const x=new Float32Array(L),q=this.MR/this.rate,p0=(n/this.rate+this.fest)*this.MR;let k=0,a=this.von,t=null;
+    for(let i=0;i<L;i++){const p=p0+i*q,j=Math.floor(p),w=p-j;if(j<this.von+1)continue;while(k<this.musik.length&&j>=a+this.musik[k].length){a+=this.musik[k].length;k++}t=this.musik[k];if(!t)break;const o=j-a,v=o>0?t[o-1]:t[0],u=o+1<t.length?t[o+1]:t[o],y=o+2<t.length?t[o+2]:u;x[i]=((v+2*t[o]+u)*(1-w)+(t[o]+2*u+y)*w)/4}
+    while(this.musik.length&&this.von+this.musik[0].length<p0-this.MR*9){this.von+=this.musik[0].length;this.musik.shift()}return x;
+  }
+  /** Verspätung der Musik im Mikrofon gegenüber der Annahme, in Sekunden. null, wenn sie nicht sicher zu finden ist. */
+  versatzSuche(d,n0){
+    // Ein Viertel der Rate genügt dafür und rechnet viermal so schnell, sonst hinge die Anzeige kurz hinterher.
+    const grob=x=>{const n=x.length>>2,y=new Float32Array(n);for(let i=0;i<n;i++)y[i]=x[4*i]+x[4*i+1]+x[4*i+2]+x[4*i+3];return y},R=this.rate/4,N=1<<15,F=this.fft||(this.fft=schnellFourier(N)),ar=new Float32Array(N),ai=new Float32Array(N),br=new Float32Array(N),bi=new Float32Array(N),K=Math.round(.45*R);
+    ar.set(grob(d).subarray(0,N));br.set(grob(this.bezug(n0,d.length)).subarray(0,N));F(ar,ai);F(br,bi);
+    const von=Math.round(150*N/R),bis=Math.round(2700*N/R);let e=0;for(let k=0;k<N;k++)e=Math.max(e,br[k]*br[k]+bi[k]*bi[k]);
+    // Nur die Lage der Wellen zählt, nicht ihre Stärke. Sonst fände man das Taktmaß statt der Laufzeit.
+    for(let k=0;k<=N/2;k++){const x=ar[k]*br[k]+ai[k]*bi[k],y=ai[k]*br[k]-ar[k]*bi[k],m=Math.hypot(x,y)+1e-12,g=k>=von&&k<=bis&&br[k]*br[k]+bi[k]*bi[k]>e*1e-6?1/m:0;ar[k]=x*g;ai[k]=-y*g;if(k&&k<N/2){ar[N-k]=x*g;ai[N-k]=y*g}}
+    F(ar,ai);let b=0,wo=0,s=0;for(let i=-K;i<=K;i++){const v=Math.abs(ar[(i+N)%N]);s+=v*v;if(v>b){b=v;wo=i}}return b>7.5*Math.sqrt(s/(2*K+1))?wo/R:null;
+  }
+  ton(m){
+    if(m.x)return this.werte(m,m.x);const b=atob(m.s),t=this.teiler,vor=this.halb,o=vor===null?0:1,r=(b.length>>1)+o,n=Math.floor(r/t),x=new Float32Array(n),w=j=>{if(o&&!j)return vor;j-=o;const v=b.charCodeAt(2*j)|b.charCodeAt(2*j+1)<<8;return v>32767?v-65536:v};
+    // Bei ungerader Länge bleibt ein Wert übrig. Ginge er verloren, liefen Musik und Mikrofon langsam auseinander.
+    this.halb=t===2&&r%2?w(r-1):null;
+    for(let i=0;i<n;i++)x[i]=m.verst/32768*(t===2?(w(2*i)+w(2*i+1))/2:w(i));return this.werte(m,x);
+  }
+  /** x: neue Werte mit der Rate der Tonsuche. */
+  werte(m,x){
+    const n=x.length;
+    this.zaehler+=m.weg;this.ein+=m.weg;const ab=this.ein;this.ein+=n;let y=x,z=x;
+    // Erst wenn die Uhr des Mikrofons bekannt ist und die Musik gleich ankommt. Danach zählen nur noch Werte, beide Uhren gehen gleich.
+    if(this.los&&!this.filter&&m.versatz!=null&&this.ein/this.rate+m.versatz>this.los.t+this.los.verzug-.1){this.fest=m.versatz-this.los.verzug+this.marge-this.los.t;this.filter=new Musikfilter(10,4,.999);this.probe={x:[],n:0,ab};this.gefunden=undefined}
+    if(this.filter){
+      // Am Anfang und dann alle zehn Sekunden nachsehen, ob die Musik noch dort ankommt, wo der Filter sie erwartet. Setzt der Ton einmal aus, verschiebt sie sich.
+      if(!this.probe&&ab>this.naechste)this.probe={x:[],n:0,ab,spaeter:true};
+      if(this.probe){this.probe.x.push(x);this.probe.n+=n;if(this.probe.n>5*this.rate){const q=this.probe,d=new Float32Array(q.n);let p=0;for(const y of q.x){d.set(y,p);p+=y.length}const v=this.versatzSuche(d,q.ab);this.probe=null;this.naechste=this.ein+10*this.rate;
+        if(v!==null&&(q.spaeter?Math.abs(v-this.soll)>.004:v<.004||v>.075)){this.fest-=v-this.marge;const e0=this.filter.e0;this.filter=new Musikfilter(10,4,.999);this.filter.e0.set(e0);this.soll=this.marge}else if(v!==null)this.soll=v;
+        if(!q.spaeter)this.gefunden=v===null?null:v-this.marge}}
+      const L=this.L,f=new Float32Array(this.fifo.length+n);f.set(this.fifo);f.set(x,this.fifo.length);const k=Math.floor(f.length/L);y=new Float32Array(k*L);z=new Float32Array(k*L);let leer=this.frisch?0:1;
+      for(let i=0;i<k;i++){y.set(this.filter.block(this.bezug(ab-this.fifo.length+i*L,L),f.slice(i*L,i*L+L)),i*L);z.set(this.filter.roh,i*L)}
+      // Der erste Block nach dem Einschalten gehört noch niemandem.
+      if(leer&&k){y=y.slice(L);z=z.slice(L);this.frisch=true}this.fifo=f.slice(k*L);
+    }else{this.frisch=false;if(this.rest){y=new Float32Array(this.rest.length+n);y.set(this.rest);y.set(x,this.rest.length);z=y;this.rest=null}}
+    const alt=this.puffer,neu=new Float32Array(alt.length+y.length);neu.set(alt);neu.set(y,alt.length);this.zaehler+=y.length;const W=Math.round(this.FENSTER*this.rate),H=Math.round(this.SCHRITT*this.rate),l=[];let a=0;
+    for(;a+W<=neu.length;a+=H)for(const q of this.folger.nimm(neu.subarray(a,a+W),this.zaehler-neu.length+a+W/2,m.schwelle))l.push(q);this.puffer=neu.slice(a);
+    return {nr:this.nr,n,weg:m.weg,uhr:m.uhr,y,z:z===y?null:z,l,db:this.filter?10*Math.log10((this.filter.vor+1e-9)/(this.filter.nach+1e-9)):null,gefunden:this.gefunden};
+  }
+}
+const Ohr={
+  werk:null,nr:0,
+  /** false, wenn der Browser keinen Arbeiter hergibt. Dann rechnet die Oberfläche wie früher selbst, ohne Musikfilter. */
+  da(){
+    if(this.werk!==null)return !!this.werk;this.werk=false;if(D.geraet.ohr===false||!window.Worker)return false;
+    try{
+      const code=`const hzZuMidi=${hzZuMidi},SPEKTRUM=${JSON.stringify(SPEKTRUM)},spektrumPuffer=new Map();${[spektrumPlan,genauer,tonkandidatenSpektrum,schnellFourier,Tonfolger,Musikfilter,Ohrwerk].join(';')};
+        const o=new Ohrwerk({FENSTER:${FENSTER},SCHRITT:${SCHRITT},marge:.03});onmessage=e=>{const m=e.data;if(m.art==='ton'){if(m.nr!==o.nr)return;const r=o.ton(m);postMessage(r,r.z?[r.y.buffer,r.z.buffer]:[r.y.buffer])}else o[m.art](m)}`;
+      const w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));w.onmessage=e=>Mikro.empfange(e.data);
+      // Fällt der Arbeiter aus, geht es ohne ihn weiter. Ein Lied ohne Töne wäre schlimmer als eines ohne Filter.
+      w.onerror=e=>{console.error('Ohr',e.message);e.preventDefault();w.terminate();this.werk=false;this.fehler=e.message;if(Mikro.fern){Mikro.fern=false}};this.werk=w;
+    }catch(e){console.warn('Ohr',e);this.fehler=e.message}
+    return !!this.werk;
+  },
+  /** Kommt der Kern nicht nach, bleibt der Filter für den Rest des Lieds aus. Lieber etwas ungenauer als eine Anzeige, die hinterherhinkt. */
+  nachhinken:0,
+  pruefe(uhr){const d=jetzt()-uhr;this.nachhinken+=(Math.min(d,3)-this.nachhinken)*.02;if(this.nachhinken>.45&&!this.zuviel){this.zuviel=true;this.fehler='Filter aus, der Kern kam nicht nach';this.schick({art:'musikAus'})}},
+  schick(m,t){if(this.werk)this.werk.postMessage(m,t||[])},
+  musik(x,neu){if(this.da())this.schick({art:'musikTeil',x,neu},[x.buffer])},
+  neuesLied(){this.zuviel=false;this.nachhinken=0;this.db=null;this.gefunden=undefined},
+  los(t){this.schick({art:'beginn',t,verzug:verzugMs()/1000});this.angenommen=verzugMs()},
+  /** Nach dem Lied: Was das Vorspiel über die Verzögerung verraten hat, gilt ab dem nächsten. */
+  aus(){
+    if(!this.werk)return;this.schick({art:'musikAus'});const v=this.gefunden;if(v==null||!isFinite(v))return;const neu=Math.round(this.angenommen+v*1000);this.gefunden=undefined;if(neu>5&&neu<600){D.geraet[G?'verzugspur':'verzug']=neu;D.geraet.verzugselbst=1}
+  }
+};
+
 /* ---------- Klang ---------- */
 const ZIRP=.12;
 const zirpform=rate=>Float32Array.from({length:Math.round(ZIRP*rate)},(_,i)=>{const x=i/rate;return Math.sin(2*Math.PI*(1200*x+3000/ZIRP/2*x*x))*Math.sin(Math.PI*x/ZIRP)**2});
@@ -581,7 +724,11 @@ const Klang={
     this.wachuhr=setInterval(()=>{if(c.state!=='running'){vorher=null;min=1e9;n=0;return}min=Math.min(min,performance.now()/1000-c.currentTime);if(++n<20)return;
       if(vorher!==null&&min-vorher>.04){this.aussetzer++;if(++hier===2&&G&&(D.geraet.tonpuffer||.1)<.3){D.geraet.tonpuffer=+((D.geraet.tonpuffer||.1)+.1).toFixed(1);sichere()}}vorher=min;min=1e9;n=0},100);
   },
-  zeit(t){return Math.max(this.c.currentTime,t-jetzt()+this.c.currentTime)},
+  /** Rechnet Uhrzeit in die Zeit des Tons um. Deren Uhr springt in Stufen von einigen Millisekunden. Nur der größte Abstand stimmt, sonst käme jeder Ton ein wenig anders. */
+  gang:null,
+  zeit(t){const c=this.c,d=c.currentTime-jetzt(),g=this.gang;if(!g||g.c!==c||d-g.d>.02||g.d-d>.12||!this.liste.length&&jetzt()-g.seit>20)this.gang={c,d,seit:jetzt(),frei:jetzt()+1.5};else if(d>g.d&&jetzt()<g.frei)g.d=d;return Math.max(c.currentTime,t+this.gang.d)},
+  /** Vor jedem Lied frisch messen. Danach läuft das ganze Lied auf der Uhr des Tons, so bleiben die Töne unter sich genau. */
+  stelleUhr(){const c=this.c;if(!c)return;let d=-1e9;const e=performance.now()+12;while(performance.now()<e)d=Math.max(d,c.currentTime-jetzt());this.gang={c,d,seit:jetzt(),frei:jetzt()+1.5}},
   stimmen:new Set(),liste:[],
   los(o,g,a,d,pan,filter){
     let e=g;if(pan){e=this.c.createStereoPanner();e.pan.value=pan;g.connect(e)}
@@ -628,7 +775,7 @@ const Klang={
   },
   /** Nimmt [Zeit, Funktion] und stellt nur an, was in den nächsten anderthalb Sekunden klingt. Hunderte Stimmen auf einmal bremsen kleine Geräte. */
   plane(ereignisse,schub){
-    this.liste=[...ereignisse].sort((a,b)=>a[0]-b[0]);clearInterval(this.takt);const los=jetzt();
+    if(ereignisse.length>20)this.stelleUhr();this.liste=[...ereignisse].sort((a,b)=>a[0]-b[0]);clearInterval(this.takt);const los=jetzt();
     // Beginnt es zu bald, wird nur so weit vorgezogen, wie Zeit ist. Sonst fielen die ersten Töne aufeinander.
     this.schub=schub??klemme(this.liste.length?this.liste[0][0]-los-.03:0,0,this.vorlauf);
     const weiter=()=>{const s=this.schub,g=this.gestellt=jetzt()+s+1.5;while(this.liste.length&&this.liste[0][0]<g){const [t,f]=this.liste.shift();if(t-s>jetzt()-.1||t<los+.05)f(t-s)}if(!this.liste.length)clearInterval(this.takt)};
@@ -660,7 +807,7 @@ const Klang={
   applaus(t){for(let i=0;i<34;i++)this.rauschen(t+Math.random()*1.7,.05+Math.random()*.05,900+Math.random()*1800,.16)},
   /** Weich verstummen, ohne Knacken. */
   verklinge(){
-    Musikspur.aus();clearInterval(this.takt);this.liste=[];const alt=[...this.stimmen];this.stimmen.clear();const b=Band.b,c=this.c;
+    if(!Musikspur.still)Musikspur.aus();clearInterval(this.takt);this.liste=[];const alt=[...this.stimmen];this.stimmen.clear();const b=Band.b,c=this.c;
     if(b&&b.context===c){b.gain.cancelScheduledValues(c.currentTime);b.gain.setTargetAtTime(0,c.currentTime,.05)}
     setTimeout(()=>{for(const o of alt)try{o.stop()}catch(e){if(e.name!=='InvalidStateError')throw e}if(b&&this.stimmen.size===0)Band.b=null},260);
   },
@@ -692,8 +839,9 @@ const Band={
       // Live auf der Box ohne Raumklang. Er allein kostet dort mehr als alle Instrumente zusammen und ließ die Musik aussetzen.
       const b=c.createGain(),k=c.createDynamicsCompressor();k.threshold.value=-16;k.ratio.value=3;k.attack.value=.006;k.release.value=.18;b.gain.value=D.geraet.lautstaerke*(D.geraet.begleitlaut??.8)*1.9;b.connect(k);k.connect(c.destination);this.hall=c.createGain();this.hall.gain.value=0;this.hall.connect(b);return this.b=b;
     }
-    const b=c.createGain(),k=c.createDynamicsCompressor(),h=c.createConvolver(),n=Math.round(c.sampleRate*1.5),r=c.createBuffer(2,n,c.sampleRate),w=c.createGain();
-    for(let q=0;q<2;q++){const x=r.getChannelData(q);let y=0;for(let i=0;i<n;i++){const t=i/n;y+=(Math.random()*2-1-y)*(.55-.42*t);x[i]=y*(1-t)**3.2*(i<c.sampleRate*.012?0:1)}}
+    // Der Raum entsteht aus festen Zufallszahlen. So klingt er live und im Speicher gleich, und der Musikfilter erkennt ihn wieder.
+    let keim=11;const wuerfel=()=>(keim=keim*48271%2147483647)/2147483647;const b=c.createGain(),k=c.createDynamicsCompressor(),h=c.createConvolver(),n=Math.round(c.sampleRate*1.5),r=c.createBuffer(2,n,c.sampleRate),w=c.createGain();
+    for(let q=0;q<2;q++){const x=r.getChannelData(q);let y=0;for(let i=0;i<n;i++){const t=i/n;y+=(wuerfel()*2-1-y)*(.55-.42*t);x[i]=y*(1-t)**3.2*(i<c.sampleRate*.012?0:1)}}
     h.buffer=r;w.gain.value=.55;k.threshold.value=-16;k.ratio.value=3;k.attack.value=.006;k.release.value=.18;b.gain.value=D.geraet.lautstaerke*(D.geraet.begleitlaut??.8)*1.9;
     b.connect(k);k.connect(c.destination);this.hall=c.createGain();this.hall.connect(h).connect(w).connect(b);return this.b=b;
   },
@@ -868,18 +1016,36 @@ function zweiteOhneAkkorde(noten){
 const Musikspur={
   RATE:32000,LANG:8,NACH:5,nr:0,an:false,
   geht(){return !!(G&&G.musikAuf)&&D.geraet.spur!==false},
+  /** Im Browser spielt die Musik wie immer. Hier entsteht dieselbe noch einmal still, nur damit der Musikfilter weiß, was gerade klingt. */
+  nurBezug(l,t0,laengster=0){
+    if(G||!l.length||!Ohr.da())return;this.aus();const nr=++this.nr;this.NACH=klemme(Math.ceil(laengster+1),5,16);this.still=true;l=[...l].sort((a,b)=>a[0]-b[0]);this.von=Math.min(0,l[0][0])-.1;this.l=l;this.i=0;this.k=0;this.rest=[0,1].map(()=>new Float32Array(this.NACH*this.RATE));this.langsam=0;this.nachklang=2;Ohr.neuesLied();
+    this.stueck(nr).then(()=>{if(nr===this.nr)this.los(this.t0??t0)}).catch(e=>console.warn('Bezug',e));this.t0=t0;
+  },
+  /** Die Band hat gewartet, Liedzeit null liegt jetzt woanders. */
+  schiebe(t0){if(this.still&&this.l){this.t0=t0;Ohr.los(t0+this.von)}},
+  /** Geänderte Strophen: Alles, was noch nicht gerechnet ist, wird ausgetauscht. */
+  tausche(l){if(!this.still||!this.l)return;const ab=this.von+this.k*this.LANG;this.l=[...this.l.slice(0,this.i),...l.filter(x=>x[0]>=ab).sort((a,b)=>a[0]-b[0])]},
   /** l: [[Liedzeit, Funktion]]. Rechnet den Anfang vor. Danach muss los(t0) kommen. false: dieses Gerät kann es nicht. */
   async bereite(l,sag,laengster=0){
-    if(!this.geht()||!l.length)return false;this.aus();const nr=++this.nr;this.NACH=klemme(Math.ceil(laengster+1),5,16);l=[...l].sort((a,b)=>a[0]-b[0]);
+    if(!this.geht()||!l.length)return false;this.aus();const nr=++this.nr;this.still=false;this.t0=null;Ohr.neuesLied();this.NACH=klemme(Math.ceil(laengster+1),5,16);l=[...l].sort((a,b)=>a[0]-b[0]);
     if(!G.musikAuf(this.RATE))return false;
     this.von=Math.min(0,l[0][0])-.1;this.l=l;this.i=0;this.k=0;this.rest=[0,1].map(()=>new Float32Array(this.NACH*this.RATE));this.langsam=0;
     if(sag)sag();await this.stueck(nr);if(nr!==this.nr)return false;
     this.an=true;return true;
   },
+  /** Eine Musikdatei als Ereignisse, in Scheiben von zwei Sekunden. Sie schließen auf den Wert genau aneinander an. null, wenn sie nicht passt. */
+  async datei(ton,faktor){
+    if(!this.geht()||Math.abs((faktor||1)-1)>1e-4||!ton.src)return null;
+    try{if(!this.zuletzt||this.zuletzt.src!==ton.src){this.zuletzt=null;const b=await (await fetch(ton.src)).arrayBuffer();if(b.byteLength>4e7)return null;const p=await new OfflineAudioContext(2,1,this.RATE).decodeAudioData(b);if(p.duration>480)return null;this.zuletzt={src:ton.src,p}}
+      const {p}=this.zuletzt,l=[];for(let z=0;z<p.duration;z+=2)l.push([z,t=>{const c=Klang.c,q=c.createBufferSource(),g=c.createGain();q.buffer=p;g.gain.value=ton.volume;q.connect(g).connect(c.destination);q.start(Math.round(Klang.zeit(t)*this.RATE)/this.RATE,z,2)}]);return l;
+    }catch(e){console.warn('Musikdatei über die Spur',e);return null}
+  },
   /** Liedzeit null soll zur Uhrzeit t0 aus dem Lautsprecher kommen. */
-  los(t0){const nr=this.nr;G.musikLos((t0+this.von-jetzt())*1000);(async()=>{try{while(nr===this.nr&&this.i<this.l.length||nr===this.nr&&this.nachklang>0){
+  los(t0){const nr=this.nr;this.t0=t0;if(!this.still)G.musikLos((t0+this.von-jetzt())*1000);Ohr.los(t0+this.von);(async()=>{try{while(nr===this.nr&&this.i<this.l.length||nr===this.nr&&this.nachklang>0){
       // Eine halbe Minute Vorsprung genügt. Dazwischen bleibt Luft für Mikrofon und Bild.
-      while(nr===this.nr&&this.von+this.k*this.LANG-(jetzt()-t0)>30)await warte(.5);await this.stueck(nr);await warte(.12)}if(nr===this.nr)G.musikZu()}catch(e){console.error(e)}})()},
+      while(nr===this.nr&&this.von+this.k*this.LANG-(jetzt()-this.t0)>(this.still?10:30))await warte(.5);
+      // Mit Kopfhörern kommt keine Musik ins Mikrofon. Dann lohnt die Mühe nicht.
+      if(this.still&&Ohr.gefunden===null&&this.k>1){this.aus();return}await this.stueck(nr);await warte(.12)}if(nr===this.nr&&!this.still)G.musikZu()}catch(e){console.error(e)}})()},
   nachklang:2,
   /** Lässt alles, was in diesem Stück beginnt, in einen Speicher spielen. */
   async stueck(nr){
@@ -889,11 +1055,14 @@ const Musikspur={
     finally{Klang.c=alt.c;Klang.zeit=alt.zeit;Klang.formen=alt.formen;Klang.puffer=alt.puffer;Klang.stimmen=alt.stimmen;Band.b=alt.b;Band.hall=alt.hall}
     this.nachklang=n?2:this.nachklang-1;const b=n?await c.startRendering():null;if(nr!==this.nr)return;
     const N=L*R,Z=this.NACH*R,q=[0,1].map(i=>{const alt=this.rest[i],x=b?b.getChannelData(i):new Float32Array(N+Z);for(let j=0;j<Z;j++)x[j]+=alt[j];const r=this.rest[i]=x.slice(N,N+Z),w=R*.3;for(let j=0;j<w;j++)r[Z-1-j]*=j/w;return x});
+    // Die Lautsprecher sitzen im selben Gehäuse, links und rechts hört man kaum. Etwas enger gemischt, kennt der Musikfilter fast alles aus einer Spur.
+    {const m=new Float32Array(N),da=Ohr.da();for(let j=0;j<N;j++){const l=q[0][j],r=q[1][j],h=(l+r)/2;m[j]=h;if(da){q[0][j]=h+(l-h)*.3;q[1][j]=h+(r-h)*.3}}Ohr.musik(m,a===this.von)}
     this.langsam=Math.max(this.langsam,(jetzt()-ab)/L);
+    if(this.still)return;
     // Sekunde für Sekunde hinüber, damit das Bild nicht stehen bleibt.
     for(let s=0;s<L;s++){const y=new Int16Array(2*R);for(let i=0;i<2;i++){const x=q[i];for(let j=0,o=s*R;j<R;j++){const v=x[o+j];y[2*j+i]=(v>.8?1-.04/(v-.6):v<-.8?-1-.04/(v+.6):v)*32700}}if(nr!==this.nr)return;G.musikTeil(in64(new Uint8Array(y.buffer)));await warte(0)}
   },
-  aus(){if(!this.an&&!this.l)return;this.nr++;this.an=false;try{const s=JSON.parse(G.musikStand()||'null');if(s)D.geraet.spurstand={...s,rechnen:+this.langsam.toFixed(2)}}catch(e){console.warn('Musikspur',e)}this.l=null;this.rest=null;G.musikAus()}
+  aus(){if(!this.an&&!this.l)return;this.nr++;this.an=false;if(this.still){this.still=false;this.l=null;this.rest=null;this.t0=null;Ohr.aus();return}try{const s=JSON.parse(G.musikStand()||'null');if(s)D.geraet.spurstand={...s,rechnen:+this.langsam.toFixed(2),filter:Ohr.db==null?null:+Ohr.db.toFixed(1),gefunden:Ohr.gefunden==null?null:Math.round(Ohr.gefunden*1000)}}catch(e){console.warn('Musikspur',e)}this.l=null;this.rest=null;G.musikAus();Ohr.aus()}
 };
 /** Verzögerung zwischen Singen und Ankommen in Millisekunden. Beide Wege zum Lautsprecher sind verschieden genau, darum zwei Werte. */
 function verzugMs(){
@@ -1363,7 +1532,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='7.7.0';
+const FASSUNG='7.8.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -4951,13 +5120,15 @@ async function spiele(a,o){
   // Im Notenblatt stehen die Silben schon unter den Noten.
   const noten=o.notenlied&&S.profil.blattsicht&&!a.blind&&lesbar(o.notenlied,a),platz=el('div.bahnplatz',cv),griff=o.akkorde&&o.akkorde.length&&S.profil.akkordzeile!==false?akkordzeile(o.akkorde,0):null;
   // Effekte: erst planen, dann rechnen, solange die Band noch lädt.
+  // Auf der Box läuft auch eine Musikdatei über die Musikspur. Dann stimmt der Takt auf den Punkt, und sie lässt sich aus dem Mikrofon herausrechnen.
+  if(o.ton&&Musikspur.geht()){wort.textContent='Ich lade die Musik';const l=await Musikspur.datei(o.ton,o.tonfaktor);if(ende)return;if(l)o={...o,ton:null,scheiben:l}}
   let fx=effekteFuerSpiel(a,o);const fxbild=fx.some(x=>EFFEKTE[x.fx].a==='bild')||funk&&o.textart&&!o.stumm?EffektBild.neu(fx):null,fxchor=()=>chor.length||a.mittoene?[]:chorEreignisse(a,fx);let fxband=[],fxlive=[];
   setze(el('div.buehne'+(text&&!noten?'.mittext':''),fxbild&&fxbild.cv,
     el('div.kopf',el('div.eng',el('h2',o.titel),!text&&el('p',o.hinweis)),o.namen&&wer,griff&&griff.knoten,el('div.zeile',!o.ohnePunkte&&el('div.live',punkte,' Punkte ',serie),o.stell&&knopf('Einstellen',o.stell),knopf('Abbrechen',o.raus))),
     platz,text&&!noten&&text.knoten,el('div.ansage',v,ton,wort)));
   const stil=!o.stumm&&a.akkorde&&a.akkorde.length?stilFuer(o.begleitung,a.lied):null,spieler=o.stumm?[]:[...(a.instrumente||[]),...(stil?instrumente(stil):[]),...(o.leit?['klarinette']:[]),...(fx.some(x=>x.fx==='chor'||x.fx==='harmonie')?['chor']:[])];let chor=[];
   try{await Klang.wecke();if(spieler.length){wort.textContent='Die Band stimmt ihre Instrumente';await Band.lade(spieler);if(ende)return}
-    if(o.lied){a.kennung=[a.grund,(a.schlag||0).toFixed(4),a.ende.toFixed(1)].join();if(!o.ton&&S.profil.chor!==false)chor=await chorStimmen(o.lied,a.kennung);if(ende)return;if(a.mitVorbild){const v=await vorbildStimme(o.lied.slice(5),a,x=>wort.textContent=x+', einen Moment');if(ende)return;if(v){v.spur=o.vorbildspur;chor.push(v)}}}
+    if(o.lied){a.kennung=[a.grund,(a.schlag||0).toFixed(4),a.ende.toFixed(1)].join();if(!o.ton&&!o.scheiben&&S.profil.chor!==false)chor=await chorStimmen(o.lied,a.kennung);if(ende)return;if(a.mitVorbild){const v=await vorbildStimme(o.lied.slice(5),a,x=>wort.textContent=x+', einen Moment');if(ende)return;if(v){v.spur=o.vorbildspur;chor.push(v)}}}
     if(fx.length&&!o.stumm){wort.textContent='Ich stelle die Effekte bereit';await EigenKlang.lade(fx.map(x=>x.fx));await warte(.03);if(ende)return;fxband=klangEreignisse(a,fx);fxlive=fxchor();if(ende)return}
     await Mikro.start()}catch(e){if(!ende){o.raus();melde(e.message)}return}
   if(ende){Mikro.stop();return}
@@ -4971,6 +5142,7 @@ async function spiele(a,o){
   /** Alles, was klingen soll, als [Uhrzeit, Funktion]. */
   const klangplan=()=>{
     if(o.stumm){band=[];return []}
+    if(o.scheiben){band=[];const vier=S.profil.einzaehlen&&a.noten[0].t<3.2?[0,1,2,3].map(i=>[(i-4)*klemme(a.schlag||.6,.4,.9),x=>Klang.klick(x,i===0)]):[];return [...vier,...o.scheiben,...(a.mittoene?a.extra||[]:[]),...fxband,...fxlive].map(([z,f])=>[t0+z,f])}
     const pl=[...vorweg,...(a.klicks||[]).map(([k,h])=>[t0+k,x=>Klang.klick(x,h)])];
     // Statt der Töne kann auch eine Aufnahme vorsingen. Sie beginnt etwas vor dem ersten Ton.
     if(o.vorstimme)a.vor.forEach((n,i)=>{if(i%a.noten.length===0)pl.push([t0+n.t-o.vorstimme.vor,x=>Klang.probe(o.vorstimme,x)])});
@@ -4980,11 +5152,11 @@ async function spiele(a,o){
   };
   // Auf der Box entsteht die Musik im Voraus. Nur mit Chor aus alten Aufnahmen oder mehreren Geräten zusammen bleibt es beim alten Weg.
   const spur=!o.stumm&&!o.ton&&!start&&!chor.length&&Musikspur.geht()&&await Musikspur.bereite(klangplan(),()=>wort.textContent='Die Band spielt sich ein',Math.max(0,...fx.filter(x=>EFFEKTE[x.fx].a==='klang').map(x=>x.bis-x.t)));if(ende){Musikspur.aus();return}
-  t0=start?start.t0:spur?jetzt()+1.5:jetzt()+.6+Klang.vorlauf;const beginn0=t0,mass=massstab(o.stufe),lauf=new Lauf(a,o.ton?null:t0),bahn=noten?new Notenlauf(o.notenlied,a,lauf,o.notenschub??(a.tonart||0)):new Bahn(cv,lauf,{rollen:o.rollen,ohneText:!!text});if(noten)platz.replaceChildren(bahn.knoten);
+  t0=start?start.t0:spur?jetzt()+1.4+Math.max(.1,-Musikspur.von):jetzt()+.6+Klang.vorlauf;const beginn0=t0,mass=massstab(o.stufe),lauf=new Lauf(a,o.ton?null:t0),bahn=noten?new Notenlauf(o.notenlied,a,lauf,o.notenschub??(a.tonart||0)):new Bahn(cv,lauf,{rollen:o.rollen,ohneText:!!text});if(noten)platz.replaceChildren(bahn.knoten);
   if(o.mitschnitt||o.ganz)Mikro.mitschnitt={teile:[],laenge:0,ganz:!!o.ganz};
   let wink=0;
   const erster=(a.noten[0]||{t:0}).t,vorher=[];let gelernt=erster<2.5||a.vor.length>0;
-  hoerer=f=>{lauf.nimm(f);if(!gelernt){const z=lauf.notenzeit(f.t);if(z>.3&&z<erster-.5)vorher.push(f.pegel);else if(z>=erster-.5){gelernt=true;if(vorher.length>40)Mikro.lerneGrund(vorher)}}};Mikro.hoerer.add(hoerer);if(fxbild)Publikum.beginn(f=>fxbild.gruss(f,lauf.notenzeit(jetzt()),2.6,.8));TV.start(a,o,fx);Funk.zeige(lauf,o);
+  hoerer=f=>{lauf.nimm(f);if(!gelernt){const z=lauf.notenzeit(f.t);if(z>.3&&z<erster-.5)vorher.push(f.pegel);else if(z>=erster-.5){gelernt=true;if(vorher.length>40)Mikro.lerneGrund(Ohr.db!=null?vorher.slice(-60):vorher)}}};Mikro.hoerer.add(hoerer);if(fxbild)Publikum.beginn(f=>fxbild.gruss(f,lauf.notenzeit(jetzt()),2.6,.8));TV.start(a,o,fx);Funk.zeige(lauf,o);
   /** Zwischen zwei Strophen: nachhören, ob die Luft gereicht hat, und die restlichen Strophen neu einteilen. */
   let strophe=0;
   const passeAn=T=>{
@@ -4995,7 +5167,7 @@ async function spiele(a,o){
     b.noten.forEach((n,i)=>{a.noten[i].t=n.t;a.noten[i].d=n.d;a.noten[i].luft=n.luft});
     for(const k of ['atem','ende','teile','klicks','zaehl','akkorde','gerade','uhr','plan','luft','einwurf'])a[k]=b[k];
     if(fx.length){fx=effekteFuerSpiel(a,o);fxband=klangEreignisse(a,fx);fxlive=fxchor();if(fxbild)fxbild.plan.splice(0,1e9,...fx.filter(x=>EFFEKTE[x.fx].a==='bild'));hoere();if(mikfx)mikinfo={...mikrofonStimmen(a),schlag:a.schlag||.6}}
-    einsaetze();lauf.nachgemessen(a);Klang.ersetze(klangplan());TV.neueZeiten(a);
+    einsaetze();lauf.nachgemessen(a);{const pl=klangplan();Klang.ersetze(pl);Musikspur.tausche(pl.map(([z,f])=>[z-t0,f]))}TV.neueZeiten(a);
   };
   if(o.ton){
     try{await o.ton.play()}catch(e){if(!ende){o.raus();melde('Die Musikdatei ließ sich nicht abspielen: '+e.message)}return}
@@ -5004,7 +5176,7 @@ async function spiele(a,o){
     if(a.mittoene||fxband.length||fxlive.length){await warte(.25);if(ende)return;const los=jetzt()-o.ton.currentTime*(o.tonfaktor||1);Klang.plane([...(a.mittoene?a.extra||[]:[]),...fxband,...fxlive].map(([z,f])=>[los+z,f]).filter(x=>x[0]>jetzt()+.05),Klang.vorlauf)}
   }else if(spur)Musikspur.los(t0);
   else{
-    const pl=klangplan();
+    const pl=klangplan();if(!start&&!chor.length)Musikspur.nurBezug(pl.map(([z,f])=>[z-t0,f]),t0,Math.max(0,...fx.filter(x=>EFFEKTE[x.fx].a==='klang').map(x=>x.bis-x.t)));
     for(const c of chor)stimmeAb(c,t0-Klang.vorlauf);
     Klang.plane(pl,Klang.vorlauf);
   }
@@ -5019,7 +5191,7 @@ async function spiele(a,o){
       const n=a.noten[naechsterHalt],ton=ersterTon(haltab+.3);if(ton===null&&t-haltab<8)return;
       leer=ton===null?leer+1:0;const alt=t0;t0=(ton??t)-n.t;lauf.halt=null;lauf.beginn=t0;lauf.ruf=null;for(const f of lauf.rahmen)if(f.t>=(ton??t)-.01)f.z=f.t-t0;schnitte.push([alt+n.t-.1,t0+n.t-.1]);naechsterHalt++;
       // Der Akkord auf der ersten Silbe kommt sofort nach, was dazwischen lag, entfällt.
-      const jetztAb=jetzt()+.02;Klang.plane(klangplan().filter(x=>x[0]>=t0+n.t-.05).flatMap(([z,f])=>z<jetztAb?z<t0+n.t+.06?[[jetztAb,f]]:[]:[[z,f]]),Klang.vorlauf);return;
+      const jetztAb=jetzt()+.02;Musikspur.schiebe(t0);Klang.plane(klangplan().filter(x=>x[0]>=t0+n.t-.05).flatMap(([z,f])=>z<jetztAb?z<t0+n.t+.06?[[jetztAb,f]]:[]:[[z,f]]),Klang.vorlauf);return;
     }
     while(naechsterHalt<a.noten.length&&!a.noten[naechsterHalt-1].luft)naechsterHalt++;const n=a.noten[naechsterHalt];if(!n)return;
     const T=lauf.notenzeit(t),spaet=T-n.t-verzugMs()/1000;if(spaet<.5)return;
@@ -5239,7 +5411,7 @@ SEITEN.singen=(teil='buch')=>{
     }else liste.replaceChildren(...karaTeil(passt,reihen));
   }
   fuelle();
-  return el('div.stapel',kopfzeile('Singen',knopf('Konzertabend',()=>gehe('konzert')),knopf('Notenarchiv durchsuchen',()=>gehe('archiv'))),el('div.zeile.zwischen',auswahl(Object.entries(teile),teil,w=>{teil=w;ort=['singen',w];fuelle()}),el('label.such',such)),liste);
+  return el('div.stapel',kopfzeile('Singen',knopf('Lied summen und finden',()=>gehe('summen')),knopf('Konzertabend',()=>gehe('konzert')),knopf('Notenarchiv durchsuchen',()=>gehe('archiv'))),el('div.zeile.zwischen',auswahl(Object.entries(teile),teil,w=>{teil=w;ort=['singen',w];fuelle()}),el('label.such',such)),liste);
 };
 /* Liederbuch */
 const strophenVon=(l,sprache)=>zerlege(l,sprache).texte.length;
@@ -5552,7 +5724,7 @@ SEITEN.party=()=>{
   const dazu=()=>{const n=neu.value.trim();if(!n)return;if(mitspieler().length>=20){melde('Mehr als 20 passen nicht.');return}gaeste.push(n);neu.value='';zeig();neu.focus()};
   if(!gaeste.length)gaeste=D.personen.filter(p=>p!==S&&p.name).map(p=>p.name).slice(0,7);
   zeig();
-  return el('div.stapel',kopfzeile('Party',knopf('Karaoke-Abend',()=>gehe('abend')),knopf('Mikrofon mit Effekten',()=>gehe('pult')),knopf('Jeder ins eigene Handy',()=>gehe('gemeinsam')),G&&knopf('Handys verbinden',()=>gehe('funk')),knopf('Bestenliste',()=>gehe('besten'))),el('section.eng',el('h2','Wer macht mit?'),chips,el('form.zeile',{onsubmit:e=>{e.preventDefault();dazu()}},el('label.such',neu),el('button.knopf',{type:'submit'},'Dazuholen'))),
+  return el('div.stapel',kopfzeile('Party',knopf('Karaoke-Abend',()=>gehe('abend')),knopf('Mikrofon mit Effekten',()=>gehe('pult')),knopf('Schichten',()=>gehe('schichten')),knopf('Jeder ins eigene Handy',()=>gehe('gemeinsam')),G&&knopf('Handys verbinden',()=>gehe('funk')),knopf('Bestenliste',()=>gehe('besten'))),el('section.eng',el('h2','Wer macht mit?'),chips,el('form.zeile',{onsubmit:e=>{e.preventDefault();dazu()}},el('label.such',neu),el('button.knopf',{type:'submit'},'Dazuholen'))),
     el('section.eng',el('h2','Was spielt ihr?'),el('ul.liste.zweispaltig',SPIELE.map(([id,n,h,min,max,v])=>el('li',el('button.reihe.spiel',{type:'button',onclick:()=>{const z=mitspieler().length;if(z<min){melde(`Dafür braucht ihr mindestens ${min} Leute. Trag oben noch jemanden ein.`);neu.focus();return}partyStart(id)}},vogel(v),el('span',el('b',n),el('span.leise.klein',h)),zeichen('weiter')))))));
 };
 function partyStart(art,lied){
@@ -7712,7 +7884,7 @@ function pruefText(){
     z.push(`Mikrofon: ${quellenname(g.quelle)}, ${ARTEN[g.art]||'Eingang automatisch'}, +${Math.round(20*Math.log10(g.verst||1))} dB, Schwelle ${(g.schwelle*100).toFixed(2)} %`,`Verzögerung im Mikrofon: ${g.verzug} ms${messeVerzug.guete?`, Güte ${messeVerzug.guete.toFixed(1)}`:''}`);
     for(const e of letzteSuche)z.push(`  ${quellenname(e.quelle)} / ${ARTEN[e.art]||(e.art?'Art '+e.art:'automatisch')}: ${e.zu?'geht nicht auf':`${alsDb(e.laut)}, Ton erkannt ${Math.round(e.klar*100)} %`}`);
     if(atemprobe)z.push(atemprobe);
-    {const m=g.mikmess,l=g.fxstand;if(m)z.push(`Effekte: ${Math.round(m.weg*1000)} ms Laufzeit, Schleife ${m.schleife.toFixed(2)}, höchstens ${m.hoechstens.toFixed(2)}`);if(l)z.push(`Effekte zuletzt: Weg ${Math.round(l.weg*1000)} ms, ${l.rate} Hz, Vorrat ${l.vorrat??'?'} ms, ${l.leer??'?'} Mal leer, ${l.verloren} ms weggelassen, Rechenzeit ${Math.round((l.last||0)*100)} %, höchstens ${Math.round((l.spitze||0)*100)} %, Pfiffe ${l.pfiffe}`);if(g.zuletzt&&g.zuletzt.spur&&g.spurstand)z.push(`Musikspur: ${g.spurstand.leer} Mal leer, ${g.spurstand.fehlt} ms gefehlt, ${g.spurstand.spaet} ms zu spät begonnen, ${g.spurstand.daneben} ms daneben, ${g.spurstand.gestellt} Mal nachgestellt, Rechnen ${Math.round(g.spurstand.rechnen*100)} % der Zeit, Verzögerung ${g.verzugspur??'nicht gemessen'}`);if(g.zuletzt)z.push(`Letztes Lied: Bilder Stufe ${g.zuletzt.bremse}, längste Pause ${g.zuletzt.lang} ms, Musik ${g.zuletzt.ton} Mal ausgesetzt, Tonpuffer ${Math.round((g.tonpuffer||.1)*1000)} ms`)}
+    {const m=g.mikmess,l=g.fxstand;if(m)z.push(`Effekte: ${Math.round(m.weg*1000)} ms Laufzeit, Schleife ${m.schleife.toFixed(2)}, höchstens ${m.hoechstens.toFixed(2)}`);if(l)z.push(`Effekte zuletzt: Weg ${Math.round(l.weg*1000)} ms, ${l.rate} Hz, Vorrat ${l.vorrat??'?'} ms, ${l.leer??'?'} Mal leer, ${l.verloren} ms weggelassen, Rechenzeit ${Math.round((l.last||0)*100)} %, höchstens ${Math.round((l.spitze||0)*100)} %, Pfiffe ${l.pfiffe}`);if(g.zuletzt&&g.zuletzt.spur&&g.spurstand)z.push(`Musikspur: ${g.spurstand.leer} Mal leer, ${g.spurstand.fehlt} ms gefehlt, ${g.spurstand.spaet} ms zu spät begonnen, ${g.spurstand.daneben} ms daneben, ${g.spurstand.gestellt} Mal nachgestellt, Rechnen ${Math.round(g.spurstand.rechnen*100)} % der Zeit, Verzögerung ${g.verzugspur??'nicht gemessen'}${g.verzugselbst?' (beim Singen gemessen)':''}, Musik aus dem Mikrofon gerechnet: ${g.spurstand.filter==null?'nein':g.spurstand.filter+' dB'}${Ohr.werk?`, Tonsuche ${Math.round(Ohr.nachhinken*1000)} ms hinterher`:', Tonsuche ohne eigenen Kern'}${Ohr.fehler?', Ohr: '+Ohr.fehler:''}`);if(g.zuletzt)z.push(`Letztes Lied: Bilder Stufe ${g.zuletzt.bremse}, längste Pause ${g.zuletzt.lang} ms, Musik ${g.zuletzt.ton} Mal ausgesetzt, Tonpuffer ${Math.round((g.tonpuffer||.1)*1000)} ms`)}
     if((D.geraet.kflog||[]).length)z.push('KaraFun zuletzt:\n  '+D.geraet.kflog.slice(-24).join('\n  '));
     if(G)try{z.push(G.pruefbericht())}catch(e){z.push('Gerätebericht: '+e.message)}
     return z.join('\n');
@@ -10459,7 +10631,7 @@ function effektBlock(id){
     el('details',el('summary',id?'Welche, und wo genau?':'Welche Arten?'),el('div.stapel',el('div.eng',haken('bild','Bilder auf der Bühne: Regen, Sterne, Licht'),haken('klang','Geräusche: Donner, Glocken, Kuckuck'),haken('stimme','Stimme: Hall, Echo, zweite Stimme und Chor, beim Singen und in der Aufnahme'),
         ),
       el('div.zeile',id&&knopf('Stellen ansehen und ändern',()=>gehe('effekte',id)),knopf('Effekte ausprobieren',()=>gehe('effektprobe',id||''))))),
-    el('p.klein.leise','Stimmwerk liest Text und Melodie und setzt Effekte nur, wo sie passen.'),mikrofonBlock());
+    el('p.klein.leise','Stimmwerk liest Text und Melodie und setzt Effekte nur, wo sie passen.'),klangWahl(),mikrofonBlock());
 }
 /** Ablauf eines Liedes, wie er beim Singen ganzer Lieder entsteht. */
 async function effektAblauf(id){
@@ -10918,6 +11090,124 @@ function lesehilfe(){
 }
 function zeigeLesen(){document.documentElement.dataset.lesen=D.geraet.lesen||''}
 
+/* ---------- Welches Lied ist das? Eine Melodie summen und das Lied dazu finden ---------- */
+const Summen={
+  /** Bringt gesungene Rahmen auf zehn Werte je Sekunde. Pausen bleiben null, Anfang und Ende ohne Ton fallen weg. */
+  reihe(rahmen){
+    const l=rahmen.filter(f=>f.m!==null);if(l.length<40)return null;const a=l[0].t,b=l[l.length-1].t,x=[];let i=0;
+    for(let t=a+.05;t<b;t+=.1){const n=[];while(i<rahmen.length&&rahmen[i].t<t+.05){if(rahmen[i].t>=t-.05&&rahmen[i].m!==null)n.push(rahmen[i].m);i++}x.push(n.length>1?quantil(n,.5):null)}
+    return x.length>=30?x:null;
+  },
+  /** Vergleicht die Reihe mit einem Lied ab jeder Note und in neun Tempi. Welche Tonart jemand summt, ist egal. Liefert {q: mittlerer Fehler in Halbtönen, ab: Note, lage: Verschiebung}. */
+  vergleiche(x,noten,grob=false){
+    let best={q:9};const n=noten.length,X=x.length;if(n<5)return best;const ende=noten[n-1].t+noten[n-1].d,D=new Float32Array(X),voll=[];for(let k=grob?1:0;k<X;k+=grob?4:1)if(x[k]!==null)voll.push(k);
+    for(let a=0;a<n-3;a++)for(const v of grob?[.68,.84,1,1.2,1.45]:[.62,.71,.8,.9,1,1.12,1.25,1.42,1.6]){
+      const t0=noten[a].t;if(t0+X*.1*v*.8>ende)continue;let j=a,z=0;for(const k of voll){const t=t0+(k*.1+.05)*v;while(j<n-1&&noten[j+1].t<=t)j++;if(t>ende+.3)break;D[z++]=x[k]-noten[j].m}
+      if(z<voll.length*.75)continue;const m=quantil([...D.subarray(0,z)],.5);let s=0;for(let k=0;k<z;k++){let e=Math.abs(D[k]-m);const o=Math.abs(e-12);if(o<e)e=o+.6;s+=Math.min(e,3);if(s>best.q*z*1.02)break}
+      const q=s/z+(voll.length-z)/voll.length*.8;if(q<best.q)best={q,ab:a,lage:m,v};
+    }
+    return best;
+  },
+  lager:null,
+  bestand(){
+    if(this.lager)return this.lager;const p={...S.profil,strophen:1,vorspiel:false};
+    this.lager=LIEDERBUCH.map(l=>{const a=baueLied(l,p,{tempo:1,sprache:0,strophen:1});return {id:l.id,titel:l.titel,von:l.von,noten:a.noten.filter(n=>n.art!=='f'),ziel:()=>gehe('buch',l.id),buch:l}});return this.lager;
+  },
+  async suche(rahmen){
+    const x=this.reihe(rahmen);if(!x)return null;const l=[...this.bestand(),...stueckliste.filter(s=>s.noten).map(s=>({id:s.id,titel:s.titel,von:s.von||'eigenes Lied',noten:entpacke(s.noten),ziel:()=>gehe('stueck',s.id)}))],aus=[];
+    // Erst alle grob, dann nur die besten sechzig genau.
+    for(const [i,q] of l.entries()){aus.push({...q,...this.vergleiche(x,q.noten,true)});if(i%30===29)await warte(0)}
+    aus.sort((a,b)=>a.q-b.q);const vorn=aus.splice(0,60);for(const [i,q] of vorn.entries()){Object.assign(q,this.vergleiche(x,q.noten));if(i%6===5)await warte(0)}
+    return [...vorn.sort((a,b)=>a.q-b.q),...aus];
+  }
+};
+SEITEN.summen=()=>{
+  const st=el('p.gross',{role:'status'},'Summ, pfeif oder sing ein Stück, ungefähr zehn Sekunden. Der Text ist egal, die Tonart auch.'),erg=el('div.stapel'),balken=el('i');let weg=false,h=null;
+  const los=knopf('Jetzt summen',async()=>{
+    los.disabled=true;erg.replaceChildren();raeumeAuf=()=>{weg=true;Mikro.hoerer.delete(h);Mikro.stop();Klang.ruhe()};
+    try{
+      Klang.ruhe();await Klang.wecke();await Mikro.start();if(weg){Mikro.stop();return}const f=[];let laut=0;h=x=>{f.push(x);if(x.m!==null)laut=x.t;balken.style.transform=`scaleX(${klemme(x.pegel*6,0,1)})`};Mikro.hoerer.add(h);const ab=jetzt();
+      // Hört von selbst auf, sobald nach dem Summen zwei Sekunden Ruhe ist.
+      for(;;){await warte(.2);if(weg)return;const d=jetzt()-ab,n=f.filter(x=>x.m!==null).length;st.textContent=n<20?'Ich höre zu':`Ich höre zu, noch ${Math.max(0,Math.ceil(12-d))} Sekunden`;if(d>14||n>100&&jetzt()-laut>2||d>12&&n>60)break}
+      Mikro.hoerer.delete(h);Mikro.stop();balken.style.transform='scaleX(0)';st.textContent='Ich vergleiche';await warte(.05);const l=await Summen.suche(f);if(weg)return;
+      if(!l){st.textContent='Das war zu kurz oder zu leise. Versuch es noch einmal, etwas lauter.';return}
+      const gut=l.filter((x,i)=>i<5&&x.q<1.6&&x.q<l[0].q+.45);if(!gut.length){st.textContent='Das habe ich nicht erkannt. Nimm den Refrain oder den Anfang und summ jeden Ton deutlich.';return}
+      const sicher=gut.length===1||gut[1].q-gut[0].q>.25;st.textContent=sicher?`Das ist „${gut[0].titel}“.`:'Eins davon könnte es sein:';
+      const reihen=l=>el('ul.liste',l.map(x=>{const stelle=x.noten.slice(x.ab,x.ab+12),t=stelle[0].t;return el('li.mitprobe',el('button.reihe.ohne',{type:'button',onclick:()=>{
+          // Gleich in der Tonlage öffnen, in der gesummt wurde, auf die nächste Oktave gerechnet.
+          if(x.buch){const o=((Math.round(x.lage)%12)+12)%12;singOpt.fuer=x.id;singOpt.tonart=o>6?o-12:o;singOpt.tempo=1}x.ziel()}},el('span',el('b',x.titel),el('span.leise.klein',x.von)),zeichen('weiter')),
+        knopf('Anhören',()=>{Klang.wecke().then(()=>{Klang.ruhe();const s=jetzt()+.2;Klang.plane(stelle.map(n=>[s+(n.t-t)/x.v,z=>Klang.ton(n.m+Math.round(x.lage),z,n.d/x.v)]))})}))}));
+      erg.replaceChildren(...(sicher?[reihen(gut.slice(0,1)),gut.length>1&&el('details',el('summary','Stimmt nicht? Dann vielleicht eins davon'),reihen(gut.slice(1)))].filter(Boolean):[reihen(gut)]));
+    }catch(e){st.textContent=e.message}finally{if(!weg){los.disabled=false;los.textContent='Noch einmal summen'}}
+  },'.haupt');
+  return el('div.stapel',kopfzeile('Welches Lied ist das?',zurueckKnopf('Singen','singen')),st,el('div.pegel',{'aria-hidden':'true'},balken),el('div.zeile',los),erg,el('p.leise.klein',`Ich vergleiche mit ${LIEDERBUCH.length} Liedern aus dem Liederbuch und mit deinen eigenen. Lieder aus KaraFun kenne ich nur, wenn du ihre Noten eingelesen hast.`));
+};
+OBER.summen='singen';
+
+/* ---------- Mein Klang: So klingt das Mikrofon, sobald diese Person singt ---------- */
+const MEINKLANG=[['','Passend zum Lied'],['trocken','Klar'],['warm','Warm'],['halle','Konzert'],['kirche','Kirche'],['studio','Studio']];
+/** Färbt die Regler aus mikrofonStand. Was das Lied an einer Stelle verlangt, bleibt hörbar, der Grundklang gehört der Person. */
+function meinKlang(z,k,w=.08){
+  if(!k)return z;const min=(h,n,d)=>{if(z.hall<h){z.hall=h;z.nachhall=n;z.hell=d}};
+  if(k==='trocken'){z.hall*=.25;z.echo*=.5}
+  else if(k==='warm')min(.34,1.5,.28);
+  else if(k==='halle')min(.5,2.3,.45);
+  else if(k==='kirche')min(.6,4.6,.3);
+  // Verdoppeln klingt nur gut, wenn die zweite Spur gleich danach kommt.
+  else if(k==='studio'){min(.24,1,.55);if(w<.2)z.doppel=Math.max(z.doppel,.45)}
+  return z;
+}
+{const alt=LiveStimme.folge;LiveStimme.folge=function(plan,T,o){if(this.laeuft)this.setze(meinKlang(mikrofonStand(plan,T,{...o,weg:this.laufzeit()}),S.profil.meinklang,this.laufzeit()));else alt.call(this,plan,T,o)}}
+const klangWahl=()=>el('div.eng',el('h3',S.name?`So klingt ${S.name}`:'Mein Klang'),auswahl(MEINKLANG,S.profil.meinklang||'',w=>{S.profil.meinklang=w;sichere()}),el('p.klein.leise','Gilt nur für dich und kommt von selbst wieder, wenn du an der Reihe bist.'));
+
+/* ---------- Schichten: aus der eigenen Stimme eine ganze Band bauen ----------
+   Eine Runde läuft im Kreis. Jede Aufnahme legt sich dazu. Auf der Box rechnet der Musikfilter das schon Gespielte aus dem Mikrofon, sonst käme jede Schicht mehrfach. */
+const Schichten={
+  RATE:24000,l:[],takte:2,bpm:96,nr:0,
+  get lang(){return this.takte*4*60/this.bpm},
+  spur(x){const b=new AudioBuffer({length:x.length,numberOfChannels:1,sampleRate:this.RATE});b.copyToChannel(x,0);return b},
+  /** Ereignisse für n Runden ab Sekunde ab. */
+  runden(ab,n){const L=this.lang,e=[];for(let r=0;r<n;r++)for(const s of this.l)if(!s.aus)e.push([ab+r*L,t=>{const c=Klang.c,q=c.createBufferSource(),g=c.createGain(),p=c.createStereoPanner();q.buffer=s.b;g.gain.value=s.laut*D.geraet.lautstaerke*1.5;p.pan.value=s.pan;q.connect(g).connect(p).connect(c.destination);q.start(Klang.zeit(t));Klang.stimmen.add(q);q.onended=()=>Klang.stimmen.delete(q)}]);return e},
+  async spiele(){const nr=++this.nr;Klang.ruhe();if(!this.l.some(s=>!s.aus))return;await Klang.wecke();const n=Math.ceil(180/this.lang);await bandStart(this.runden(0,n));return nr===this.nr},
+  halt(){this.nr++;Klang.ruhe()},
+  /** Nimmt eine Schicht auf: ein Takt zum Einzählen, dann eine Runde. */
+  async nimm(sag,gilt){
+    this.halt();await Klang.wecke();await Mikro.start();if(!gilt()){Mikro.stop();return null}
+    const s=60/this.bpm,vor=4*s,L=this.lang,klick=[...Array(4+this.takte*4)].map((_,i)=>[i*s,x=>Klang.klick(x,i%4===0)]).filter((_,i)=>i<4||!this.l.length);
+    Mikro.mitschnitt={teile:[],laenge:0};const t0=await bandStart([...klick,...this.runden(vor,1)]),ab=t0+vor;
+    while(jetzt()<ab+L+verzugMs()/1000+.25){if(!gilt()){Mikro.mitschnitt=null;Mikro.stop();Klang.ruhe();return null}const d=ab-jetzt();sag(d>0?String(Math.min(4,Math.max(1,5-Math.ceil(d/s)))):`Aufnahme, noch ${Math.max(0,Math.ceil(ab+L-jetzt()))} Sekunden`);await warte(.05)}
+    const m=Mikro.mitschnitt,R=Mikro.rate,von=Math.round((ab+verzugMs()/1000-(m.ab/R+Mikro.versatz))*R);Mikro.mitschnitt=null;Mikro.stop();Klang.ruhe();const roh=new Float32Array(m.laenge);let p=0;for(const y of m.teile){roh.set(y,p);p+=y.length}
+    const n=Math.round(L*this.RATE),x=new Float32Array(n);let max=0;for(let i=0;i<n;i++){const q=von+i*R/this.RATE,j=Math.floor(q),w=q-j;x[i]=(roh[j]||0)*(1-w)+(roh[j+1]||0)*w;max=Math.max(max,Math.abs(x[i]))}
+    if(max<.012)throw new Error('Da war nichts zu hören. Sing oder klopf etwas lauter ins Mikrofon.');const f=Math.round(.012*this.RATE);for(let i=0;i<n;i++)x[i]*=.7/max;for(let i=0;i<f;i++){x[i]*=i/f;x[n-1-i]*=i/f}return x;
+  },
+  /** Alles zusammen als WAV, vier Runden lang. */
+  async mische(){const alt={c:Klang.c,zeit:Klang.zeit,st:Klang.stimmen},c=new OfflineAudioContext(2,Math.ceil(this.lang*4*32000),32000),e=this.runden(0,4);try{Klang.c=c;Klang.zeit=t=>Math.max(0,t);Klang.stimmen=new Set();for(const [t,f] of e)f(t)}finally{Klang.c=alt.c;Klang.zeit=alt.zeit;Klang.stimmen=alt.st}const b=await c.startRendering();for(let k=0;k<2;k++){const x=b.getChannelData(k);for(let i=0;i<x.length;i++)x[i]=Math.tanh(x[i])}return alsWav(b)}
+};
+SEITEN.schichten=()=>{
+  const Z=Schichten,st=el('p.gross',{role:'status'},Z.l.length?'':'Fang mit einem Rhythmus an: Klopfen, „bumm tschak“ oder Händeklatschen. Danach kommt eine Melodie dazu.'),liste=el('div.stapel'),wahl=el('div.zwei');let weg=false,frei=true;raeumeAuf=()=>{weg=true;Z.halt();Mikro.mitschnitt=null;Mikro.stop()};
+  const NAMEN=['Rhythmus','Bass','Melodie','Zweite Stimme','Dritte Stimme','Extra'];
+  const male=()=>{
+    wahl.replaceChildren(...(Z.l.length?[]:[el('div.eng',el('h3','Länge der Runde'),auswahl([[1,'1 Takt'],[2,'2 Takte'],[4,'4 Takte']],Z.takte,w=>Z.takte=w)),schieber('Tempo',Z.bpm,60,150,4,v=>v+' Schläge',v=>Z.bpm=v)]));
+    liste.replaceChildren(...Z.l.map((s,i)=>el('div.zeile.zwischen',el('b',s.name),el('div.zeile',knopf(s.aus?'Einschalten':'Stumm',()=>{s.aus=!s.aus;male();Z.spiele()}),knopf(s.fx==='tief'?'Normal':'Tief',()=>faerbe(s,s.fx==='tief'?'':'tief')),knopf(s.fx==='hoch'?'Normal':'Hoch',()=>faerbe(s,s.fx==='hoch'?'':'hoch')),knopf('Weg damit',()=>{const alt=[...Z.l];Z.l.splice(i,1);male();Z.spiele();rueckgaengig(`${s.name} ist weg.`,()=>{Z.l=alt;if(!weg){male();Z.spiele()}})})))));
+    neu.textContent=Z.l.length?'Nächste Schicht aufnehmen':'Erste Schicht aufnehmen';neu.hidden=Z.l.length>=6;spiel.hidden=halt.hidden=sicher.hidden=leer.hidden=!Z.l.length;
+  };
+  const faerbe=async(s,fx)=>{s.fx=fx;s.b=Z.spur(s.x);male();if(fx){st.textContent='Ich verstelle die Stimme';try{const y=tonversatz(s.x,Z.RATE,fx==='tief'?-12:12);if(weg)return;s.b=Z.spur(y)}catch(e){st.textContent=e.message;return}st.textContent=''}Z.spiele()};
+  const neu=knopf('Erste Schicht aufnehmen',async()=>{if(!frei)return;frei=false;neu.disabled=true;try{const x=await Z.nimm(t=>st.textContent=t,()=>!weg);if(weg||!x)return;const i=Z.l.length;Z.l.push({name:NAMEN[i],x,b:Z.spur(x),laut:i?.75:.9,pan:[0,0,-.35,.35,-.6,.6][i],fx:''});st.textContent=i?'Klingt es zusammen? Leg noch etwas dazu.':'Das läuft jetzt im Kreis. Sing die nächste Schicht dazu.';male();await Z.spiele()}catch(e){if(!weg)st.textContent=e.message}finally{frei=true;neu.disabled=false}},'.haupt');
+  const spiel=knopf('Abspielen',()=>Z.spiele()),halt=knopf('Anhalten',()=>Z.halt()),leer=knopf('Neu anfangen',()=>{const alt=Z.l;Z.halt();Z.l=[];male();rueckgaengig('Alles gelöscht.',()=>{Z.l=alt;if(!weg)male()})}),sicher=knopf('Als Musikdatei speichern',async()=>{try{st.textContent='Ich mische';await speichereDatei(await Z.mische(),dateiname(`Schichten ${S.name||''} ${heute()}`)+'.wav');st.textContent=''}catch(e){st.textContent=e.message}});
+  male();
+  return el('div.stapel',kopfzeile('Schichten',zurueckKnopf('Party','party')),st,wahl,el('div.zeile',neu,spiel,halt,sicher,leer),liste,el('p.leise.klein',G?'Halt das Mikrofon nah an den Mund. Was die Box schon spielt, rechnet Stimmwerk heraus.':'Nimm Kopfhörer, sonst landet das schon Gespielte noch einmal in der Aufnahme.'));
+};
+OBER.schichten='party';
+/** Versetzt eine Stimme um ganze Halbtöne und lässt die Länge gleich. Kurze Stücke werden im Takt der Welle überblendet. */
+function tonversatz(x,R,halb){
+  const v=2**(halb/12),W=Math.round(R*.045),H=W>>1,y=new Float32Array(x.length),such=Math.round(R/70);let vor=0;
+  for(let o=0;o+W<x.length;o+=H){let a=Math.min(Math.max(0,o),x.length-1),best=a;
+    // Das nächste Stück beginnt dort, wo die Welle am besten an das vorige anschließt.
+    if(o){let s0=-1e9;const ziel=vor+H*v;for(let d=-such;d<=such;d+=2){const p=Math.round(o+d);if(p<0||p+W*v+1>=x.length)continue;let s=0;for(let i=0;i<H;i+=6)s+=(x[Math.round(p+i*v)]||0)*(x[Math.round(ziel+i*v)]||0);if(s>s0){s0=s;best=p}}}
+    vor=best;for(let i=0;i<W;i++){const q=best+i*v,j=Math.floor(q),w=q-j;y[o+i]+=((x[j]||0)*(1-w)+(x[j+1]||0)*w)*(.5-.5*Math.cos(2*Math.PI*(i+.5)/W))}}
+  return y;
+}
+
 /* ---------- Verbindung zum Gerät und Start ---------- */
 const ZURUECK={register:['ueben'],kfpc:['singen','kara'],kffern:['singen','kara'],gemeinsam:['party'],gemeinsamende:['party'],abend:['party'],aufwaermen:['ueben'],notenlesen:['ueben'],freimusik:['singen','musik'],konzertlauf:['konzert'],konzertende:['konzert'],atem:['singen'],lied:['singen','kara'],abhoeren:['singen','kara'],katalog:['singen','kara'],kunst:['singen','kunst'],musik:['singen','musik'],netz:['singen','musik'],schatz:['singen','schatz'],einlesen:['singen','eigen'],holen:['singen','eigen'],vorsingen:['singen','eigen'],tasten:['singen','eigen'],kfernbedienung:['singen','kara'],kfhilfe:['singen','kara'],lektion:['kurs'],stueck:['singen','eigen'],neueslied:['singen','eigen'],funk:['singen','eigen'],lehrlied:['lehrgang'],pruefung:['ich','einst']};
 window.vomGeraet=(was,w)=>{
@@ -10966,9 +11256,9 @@ else{
   if(standFehlt||S.profil.eingerichtet)rueckhalt().then(tag=>{
     if(tag===null)return;zeigeGroesse();EigenKlang.anmelden();gehe(...(S.profil.eingerichtet?['heute']:['einrichten','name']));if(tag)melde(`Der letzte Stand war nicht lesbar. Ich habe den vom ${kurzTag(tag)} zurückgeholt.`)});
   if(S.profil.eingerichtet)behalten();Selbst.starte();Neu.starte();
-  if(!D.geraet.neuMessen&&S.profil.eingerichtet&&Musikspur.geht()&&D.geraet.verzugspur==null&&!D.geraet.spurgefragt){
-    D.geraet.spurgefragt=1;sichere();gehe('einrichten','verzug',true);melde('Die Musik nimmt jetzt einen besseren Weg. Lass die Box dafür einmal zwitschern, das dauert eine halbe Minute.');
-  }else if(D.geraet.neuMessen){
+  // Seit 7.8 rechnet die Tonsuche nebenher. Das Bild darf darum noch einmal schöner anfangen.
+  if(D.geraet.bremsefuer!=='7.8'){delete D.geraet.bremse;D.geraet.bremsefuer='7.8'}
+  if(D.geraet.neuMessen){
     delete D.geraet.neuMessen;sichere();messkette=['ruhe','verzug'];gehe('einrichten','mikro',true);
     melde('Das Mikrofon arbeitet jetzt anders. Miss es bitte einmal neu, das dauert eine Minute.');
   }else if(window.BEILAGEN&&location.hash==='#geteilt'){history.replaceState(null,'',location.pathname);gehe('holen');ladeStuecke().then(holeGeteiltes)}

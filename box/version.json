@@ -1,20 +1,24 @@
 {
- "code": 20,
- "name": "7.7.0",
+ "code": 21,
+ "name": "7.8.0",
  "text": [
-  "Die Musik setzt nicht mehr aus, sie wird jetzt im Voraus gerechnet.",
-  "Die Band hält auf der Box nicht mehr an.",
-  "Neue Fassungen spielen sich ab jetzt von selbst ein, wenn gerade niemand singt.",
-  "Am PC und am Handy kommt die eigene Stimme beim Singen nicht mehr verspätet zurück."
+  "Die Box rechnet ihre eigene Musik aus dem Mikrofon und hört nur noch dich.",
+  "Punkte gibt es fast nur noch, wenn wirklich jemand singt.",
+  "Neu: Lied summen und finden, Schichten, eigener Mikrofonklang je Person.",
+  "Eingelesene Lieder mit echter Musik laufen ohne Aussetzer."
  ],
  "von": {
+  "20": {
+   "datei": "20-21.neu",
+   "groesse": 2246232
+  },
   "19": {
-   "datei": "19-20.neu",
-   "groesse": 2306318
+   "datei": "19-21.neu",
+   "groesse": 2318542
   },
   "18": {
-   "datei": "18-20.neu",
-   "groesse": 2315219
+   "datei": "18-21.neu",
+   "groesse": 2327038
   }
  }
 }
