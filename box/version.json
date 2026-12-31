@@ -1,16 +1,20 @@
 {
- "code": 19,
- "name": "7.6.0",
+ "code": 20,
+ "name": "7.7.0",
  "text": [
-  "Das Knacken beim Singen mit Effekten ist behoben, die Box hat jetzt genug Ton auf Vorrat.",
-  "Effekte antippen genügt, sie bleiben an, bis du noch einmal tippst.",
-  "„Speichern und ausprobieren“ startet in KaraFun ein Lied zur Probe.",
-  "Am Handy unter „Mehr“: Bericht der Box, zum Kopieren."
+  "Die Musik setzt nicht mehr aus, sie wird jetzt im Voraus gerechnet.",
+  "Die Band hält auf der Box nicht mehr an.",
+  "Neue Fassungen spielen sich ab jetzt von selbst ein, wenn gerade niemand singt.",
+  "Am PC und am Handy kommt die eigene Stimme beim Singen nicht mehr verspätet zurück."
  ],
  "von": {
+  "19": {
+   "datei": "19-20.neu",
+   "groesse": 2306318
+  },
   "18": {
-   "datei": "18-19.neu",
-   "groesse": 2307455
+   "datei": "18-20.neu",
+   "groesse": 2315219
   }
  }
 }
