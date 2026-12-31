@@ -1,6 +1,6 @@
 /* Rechnet im Hintergrund: trennt Gesang und Musik (Spleeter) und schreibt den Text auf (Whisper).
    Läuft als Worker im Browser, damit das Einlesen auch ohne die Box geht. Nichts davon verlässt das Gerät. */
-let ort,MODELLE='',ORTPFAD='',DATEIEN={};
+let ALLES=false,ort,MODELLE='',ORTPFAD='',DATEIEN={};
 const sag=(stufe,p)=>postMessage({art:'stand',stufe,p}),N=4096,H=1024,F=512,RAND=32,B=1024;
 /** Schnelle Fouriertransformation mit fester Länge, rechnet an Ort und Stelle. */
 function fourier(n){
@@ -182,22 +182,25 @@ function marken(text,worte){
 /** Dieselbe Wortfolge viermal hintereinander, oder eine lange dreimal: Da hängt das Schreibwerk. */
 function haengtSchon(t){const l=t.filter(x=>x<ZEIT);for(let n=1;n<=40;n++){const w=n>12?3:4;if(l.length<n*w||n*w<8)continue;let k=l.length-n*(w-1);while(k<l.length&&l[k]===l[k-n])k++;if(k===l.length)return true}return false}
 const kern=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-/** Drei Fassungen derselben Stelle stimmen Wort für Wort ab. Die sicherste gibt den Satz vor, geändert wird nur, wo die beiden anderen sich einig sind.
-    fassungen: [{stuecke:[[ab,bis,Text],…],guete}, …], die sicherste zuerst. Liefert die Stücke der ersten mit den gewählten Wörtern. */
+function abstand(a,b){if(a===b)return 0;let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q.push(Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]?1:0)));p=q}return p[b.length]}
+/** Mehrere Fassungen derselben Stelle stimmen Wort für Wort ab. Jede hat so viel Gewicht, wie sie sich sicher war, auch die Meinung „hier steht nichts“ zählt.
+    fassungen: [{stuecke:[[ab,bis,Text],…],guete}, …], die sicherste zuerst, sie gibt die Zeiten vor. Gemessen an sieben Liedern: 15 statt 16 von 100 Wörtern falsch. */
 function stimmeAb(fassungen){
-  const [erste,...andere]=fassungen;if(andere.length<2)return erste.stuecke;
-  const W0=erste.stuecke.flatMap((s,i)=>s[2].split(/\s+/).filter(Boolean).map(w=>({w,i,k:kern(w)}))),n=W0.length,statt=W0.map(()=>[]),davor=Array.from({length:n+1},()=>[]);
-  for(const f of andere){
-    const B1=f.stuecke.flatMap(s=>s[2].split(/\s+/).filter(Boolean)).map(w=>({w,k:kern(w)})),m=B1.length,D=Array.from({length:n+1},(_,i)=>{const z=new Float32Array(m+1);z[0]=i;return z});for(let j=1;j<=m;j++)D[0][j]=j;
-    const un=(a,b)=>a===b?0:a[0]===b[0]||a.slice(-2)===b.slice(-2)?.9:1.1;
-    for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)D[i][j]=Math.min(D[i-1][j-1]+un(W0[i-1].k,B1[j-1].k),D[i-1][j]+1,D[i][j-1]+1);
-    let i=n,j=m,ein=[];const ab=[];while(i||j){if(i&&j&&D[i][j]===Math.fround(D[i-1][j-1]+un(W0[i-1].k,B1[j-1].k))){davor[i].push(ein);ein=[];statt[i-1].push(B1[j-1]);i--;j--}else if(i&&D[i][j]===D[i-1][j]+1){davor[i].push(ein);ein=[];statt[i-1].push(null);i--}else{ein.unshift(B1[j-1]);j--}}davor[0].push(ein);
-  }
-  const aus=erste.stuecke.map(s=>[s[0],s[1],[]]),gleich=l=>l.length>1&&l.every(x=>x.length===l[0].length&&x.every((q,k)=>q.k===l[0][k].k));
-  for(let i=0;i<=n;i++){
-    const wo=i<n?W0[i].i:n?W0[n-1].i:0;if(gleich(davor[i])&&davor[i][0].length&&davor[i][0].length<4&&aus[wo])aus[wo][2].push(...davor[i][0].map(q=>q.w));if(i===n)break;
-    const s=statt[i],[a,b]=s;if(s.every(q=>q===null))continue;aus[wo][2].push(a&&b&&a.k===b.k&&a.k!==W0[i].k?a.w:W0[i].w);
-  }
+  const LEER=.55,LUECKE=.9,erste=fassungen[0];if(fassungen.length<2)return erste.stuecke;let N=[],summe=0;
+  const passt=(s,k)=>{if(s.w.has(k))return 0;let m=1.15;for(const q of s.w.keys())if(q)m=Math.min(m,1.15*Math.min(1,abstand(k,q)/Math.max(k.length,q.length)+.25));return m},weg=s=>s.w.has('')?.25:LUECKE;
+  fassungen.forEach((f,nr)=>{
+    const g=1.3*Math.exp(Math.max(-1.5,f.guete)),h=f.stuecke.flatMap((s,i)=>s[2].split(/\s+/).filter(Boolean).map(w=>({w,i,k:kern(w)}))).filter(x=>x.k),n=N.length,m=h.length,C=N.map(s=>h.map(x=>passt(s,x.k))),D=Array.from({length:n+1},()=>new Float64Array(m+1));
+    for(let j=1;j<=m;j++)D[0][j]=j*LUECKE;for(let i=1;i<=n;i++){const o=weg(N[i-1]);D[i][0]=D[i-1][0]+o;for(let j=1;j<=m;j++)D[i][j]=Math.min(D[i-1][j-1]+C[i-1][j-1],D[i-1][j]+o,D[i][j-1]+LUECKE)}
+    let i=n,j=m;const neu=[],dazu=(s,k,p,w)=>{const a=s.w.get(k);s.w.set(k,[(a?a[0]:0)+p,a?a[1]:w])};
+    while(i||j){
+      if(i&&j&&Math.abs(D[i][j]-D[i-1][j-1]-C[i-1][j-1])<1e-9){const s=N[--i],x=h[--j];dazu(s,x.k,g,x.w);neu.push(s)}
+      else if(i&&(!j||Math.abs(D[i][j]-D[i-1][j]-weg(N[i-1]))<1e-9)){const s=N[--i];dazu(s,'',g*LEER,'');neu.push(s)}
+      else{const x=h[--j],s={w:new Map([['',[summe*LEER,'']],[x.k,[g,x.w]]]),i:nr?null:x.i};neu.push(s)}
+    }
+    N=neu.reverse();summe+=g;
+  });
+  const aus=erste.stuecke.map(s=>[s[0],s[1],[]]);let wo=0;
+  for(const s of N){if(s.i!=null)wo=s.i;let b=null;for(const [k,[p,w]] of s.w)if(!b||p>b[0])b=[p,k,w];if(b&&b[1]&&aus[wo])aus[wo][2].push(b[2])}
   return aus.filter(s=>s[2].length).map(s=>[s[0],s[1],s[2].join(' ')]);
 }
 /** Lautstärke je 20 Millisekunden und die Grenze, ab der gesungen wird. */
@@ -215,7 +218,8 @@ function stellen(x,r){
   const teile=[];for(let [a,z] of roh){while(z-a>1300){let k=a+800;for(let i=a+700;i<a+1300;i++)if(e[i]<e[k])k=i;teile.push([a,k]);a=k}teile.push([a,z])}
   const aus=[];for(const [a,z] of teile){const v=aus[aus.length-1];if(v&&z-v[0]<=1300&&a-v[1]<125)v[1]=z;else aus.push([a,z])}return aus.map(([a,z])=>[a/50,z/50]);
 }
-async function aufschreiben(ton16,stimme16,bereiche,sprache,gross,hinweis='',dreimal=gross){
+/** mal: wie oft jede Stelle gehört wird. 1 nimmt die Mischung aus Stimme und Musik, die versteht das große Schreibwerk allein am besten. */
+async function aufschreiben(ton16,stimme16,bereiche,sprache,gross,hinweis='',mal=gross?3:2){
   const N1=gross?'small-':'',G1=gross?[12,768]:[6,512];
   const enc=await werk(N1+'encoder',0,3),dec=await werk(N1+'decoder',1,3),t=await hole('tokens.txt',2,3),worte=[];
   for(const z of new TextDecoder().decode(t).split('\n')){const [b,i]=z.split(' ');if(i>=0&&Number(i)<EOT)try{worte[Number(i)]=Uint8Array.from(atob(b),c=>c.charCodeAt(0))}catch(e){worte[Number(i)]=new Uint8Array(0)}}
@@ -233,9 +237,10 @@ async function aufschreiben(ton16,stimme16,bereiche,sprache,gross,hinweis='',dre
   const wert=(r,a,z)=>(r.haengt?-9:0)+r.guete+Math.min(0,(r.stuecke.map(s=>s[2]).join(' ').length/(z-a)-2)*.4);
   const hoere=async(a,z)=>{
     // Dreimal hören: mit Musik, nur die Stimme und halb und halb. Jede Fassung verhört sich woanders, darum stimmen sie ab.
-    if(dreimal&&stimme16){const l=[await lies(ton16,a,z),await lies(stimme16,a,z)],worte1=l.map(q=>q.stuecke.map(s=>s[2]).join(' ').split(' ').map(kern).join(' '));
+    if(mal===1&&stimme16){const r=await lies(halb,a,z);if(wert(r,a,z)>-.6)return r;const q=await lies(stimme16,a,z);return wert(q,a,z)>wert(r,a,z)?q:r}
+    if(mal>2&&stimme16){const l=[await lies(ton16,a,z),await lies(stimme16,a,z)],worte1=l.map(q=>q.stuecke.map(s=>s[2]).join(' ').split(' ').map(kern).join(' '));
       // Sind sich die ersten beiden einig, braucht es keine dritte.
-      if(worte1[0]!==worte1[1]||l[0].haengt)l.push(await lies(halb,a,z));const gut=l.filter(q=>!q.haengt).sort((p,q)=>wert(q,a,z)-wert(p,a,z));if(gut.length)return {...gut[0],stuecke:gut.length>2?stimmeAb(gut):gut[0].stuecke};return l[0]}
+      if(worte1[0]!==worte1[1]||l[0].haengt)l.push(await lies(halb,a,z));const gut=l.filter(q=>!q.haengt).sort((p,q)=>wert(q,a,z)-wert(p,a,z));if(gut.length)return {...(ALLES?{alle:l}:{}),...gut[0],stuecke:gut.length>1?stimmeAb(gut):gut[0].stuecke};return l[0]}
     // Sonst zweimal, und das sicherere Ergebnis gilt.
     const r=await lies(ton16,a,z);if(stimme16&&!(wert(r,a,z)>-.25)){const q=await lies(stimme16,a,z);if(wert(q,a,z)>wert(r,a,z))return q}return r;
   };
@@ -271,12 +276,12 @@ async function abdruecke(x,zeilen){
   await m.release();return aus;
 }
 onmessage=async ev=>{
-  const {ortPfad,modelle,links,rechts,nurText,sprache,faeden}=ev.data;MODELLE=modelle||'';ORTPFAD=ortPfad||'';DATEIEN=ev.data.dateien||{};
+  const {ortPfad,modelle,links,rechts,nurText,sprache,faeden}=ev.data;MODELLE=modelle||'';ORTPFAD=ortPfad||'';DATEIEN=ev.data.dateien||{};ALLES=!!ev.data.alles;
   try{
     const kern=DATEIEN['ort.wasm.min.mjs']||ortPfad+'ort.wasm.min.mjs',mod=await import(kern);ort=mod.InferenceSession?mod:mod.default;ort.env.wasm.wasmPaths=DATEIEN['ort-wasm-simd-threaded.wasm']?{mjs:DATEIEN['ort-wasm-simd-threaded.mjs'],wasm:DATEIEN['ort-wasm-simd-threaded.wasm']}:ortPfad;ort.env.wasm.numThreads=faeden||1;ort.env.logLevel='error';
     if(ev.data.zeilen){postMessage({art:'fertig',abdruecke:await abdruecke(rate(links,ev.data.rate,16000),ev.data.zeilen)});return}
     if(nurText){const x=rate(links,ev.data.rate,16000);// mix: die ganze Aufnahme dazu, wenn die Stimme schon getrennt vorliegt
-      const y=ev.data.mix?rate(ev.data.mix,ev.data.rate,16000):null,r=await aufschreiben(y||x,y&&x,ev.data.stuecke||stellen(x,16000),sprache,ev.data.gross,ev.data.hinweis,ev.data.dreimal);postMessage({art:'fertig',text:r});return}
+      const y=ev.data.mix?rate(ev.data.mix,ev.data.rate,16000):null,r=await aufschreiben(y||x,y&&x,ev.data.stuecke||stellen(x,16000),sprache,ev.data.gross,ev.data.hinweis,ev.data.mal);postMessage({art:'fertig',text:r});return}
     if(ev.data.nurToene){postMessage({art:'fertig',toene:await toene(rate(links,ev.data.rate,16000),p=>sag('toene',p))});return}
     // Drei Stufen: Handys nehmen das kleine Trennwerk. Rechner nehmen ein besseres und holen danach die Hauptstimme aus dem Gesang heraus.
     const stufe=ev.data.stufe||'klein',n=links.length,mono16=(a,b)=>{const m=new Float32Array(n);for(let i=0;i<n;i++)m[i]=(a[i]+b[i])/2;return rate(m,44100,16000)};let a,b,h16=null,neben=null;
@@ -289,6 +294,6 @@ onmessage=async ev=>{
     const s16=mono16(a,b),x16=mono16(links,rechts),m22=new Float32Array(n>>1);for(let i=0;i<m22.length;i++)m22[i]=(a[2*i]+b[2*i]+a[2*i+1]+b[2*i+1])/4;
     postMessage({art:'getrennt',stimme:m22,rest,toene:await toene(s16),haupt:h16?await toene(h16):null,neben,...(ev.data.roh?{s16,h16,x16}:{})},[rest.buffer]);
     if(ev.data.nurTrennen){postMessage({art:'fertig',text:null});return}
-    postMessage({art:'fertig',text:await aufschreiben(x16,s16,stellen(s16,16000),sprache,ev.data.gross,ev.data.hinweis,stufe!=='klein')});
+    postMessage({art:'fertig',text:await aufschreiben(x16,s16,stellen(s16,16000),sprache,ev.data.textgross??stufe!=='klein',ev.data.hinweis,ev.data.mal||(stufe==='gross'?3:stufe==='schnell'?1:ev.data.textgross?1:2))});
   }catch(e){console.error(e);postMessage({art:'fehler',text:/memory|alloc|OOM|Aborted/i.test(e.message)?'Der Arbeitsspeicher reicht nicht. Schließ andere Apps und nimm ein kürzeres Stück.':e.message})}
 };
