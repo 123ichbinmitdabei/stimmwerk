@@ -1,11 +1,16 @@
 {
- "code": 18,
- "name": "7.5.0",
+ "code": 19,
+ "name": "7.6.0",
  "text": [
-  "Hall, Echo, zweite Stimme und Chor liegen beim Singen auf dem Mikrofon, an den passenden Stellen, auch bei KaraFun.",
-  "Stimmwerk holt sich neue Fassungen von selbst.",
-  "Die Erkennung hört dich auch neben lauter Musik.",
-  "Neu: Mikrofon mit Effekten, Soundcheck, Zeile neu einsingen, eigene Geräusche, Text leichter lesen, Publikum am Handy."
+  "Das Knacken beim Singen mit Effekten ist behoben, die Box hat jetzt genug Ton auf Vorrat.",
+  "Effekte antippen genügt, sie bleiben an, bis du noch einmal tippst.",
+  "„Speichern und ausprobieren“ startet in KaraFun ein Lied zur Probe.",
+  "Am Handy unter „Mehr“: Bericht der Box, zum Kopieren."
  ],
- "von": {}
+ "von": {
+  "18": {
+   "datei": "18-19.neu",
+   "groesse": 2307455
+  }
+ }
 }

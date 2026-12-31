@@ -331,6 +331,20 @@ async function wachbleiben(an){
 }
 document.addEventListener('visibilitychange',()=>{if(wachSoll)wachbleiben(true)});
 
+/* ---------- Bremse: weniger zeichnen, wenn das Gerät nicht nachkommt ----------
+   Ton geht vor Bild. Stufe 0 zeichnet jedes Bild, 1 höchstens 33 in der Sekunde, 2 höchstens 20 und kleinere Bühnenbilder, 3 höchstens 14 und keine Bühnenbilder.
+   Die Stufe steigt von selbst, wenn es ruckelt, und bleibt auch beim nächsten Lied. In den Einstellungen lässt sie sich festlegen. */
+const Bremse={
+  stufe:0,zuletzt:0,alt:0,zahl:0,schlecht:0,lang:0,
+  beginn(){const g=D.geraet;this.stufe=g.bilder==='alle'?0:g.bilder==='ruhig'?3:g.bremse??(G?1:0);this.zuletzt=this.alt=0;this.zahl=this.schlecht=this.lang=0},
+  /** Bei jedem Bild fragen. false: dieses Bild auslassen. */
+  dran(t){
+    const d=t-this.alt;this.alt=t;if(d<2){this.zahl+=d;if(d>.045)this.schlecht+=d;if(d>this.lang)this.lang=d}
+    if(this.zahl>4){const q=this.schlecht/this.zahl;this.zahl=this.schlecht=0;if(q>.2&&this.stufe<3&&!D.geraet.bilder){this.stufe++;D.geraet.bremse=this.stufe;sichere()}}
+    const abstand=[0,.028,.047,.068][this.stufe];if(t-this.zuletzt<abstand)return false;this.zuletzt=t;return true;
+  }
+};
+
 /* ---------- Töne ---------- */
 const NOTEN=['C','Cis','D','Dis','E','F','Fis','G','Gis','A','B','H'];
 const notenname=m=>{const r=Math.round(m);return NOTEN[((r%12)+12)%12]+(Math.floor(r/12)-1)};
@@ -446,7 +460,7 @@ const Mikro={
       if(this.geparkt&&!zwei&&this.geparkt.getAudioTracks().some(s=>s.readyState==='live'))strom=this.geparkt;
       else{
         // Steht das iPhone auf „nur abspielen“, verweigert Safari das Mikrofon, auch wenn es erlaubt ist. Darum vorher umschalten, nicht erst danach.
-        const hol=()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,...(zwei?{channelCount:2}:{})}});
+        const hol=()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,latency:0,...(zwei?{channelCount:2}:{})}});
         if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Dieser Browser kann das Mikrofon nicht benutzen. Öffne Stimmwerk in Safari oder Chrome.');
         tonweise('play-and-record');
         try{strom=await hol()}catch(e){
@@ -552,13 +566,20 @@ const ZIRP=.12;
 const zirpform=rate=>Float32Array.from({length:Math.round(ZIRP*rate)},(_,i)=>{const x=i/rate;return Math.sin(2*Math.PI*(1200*x+3000/ZIRP/2*x*x))*Math.sin(Math.PI*x/ZIRP)**2});
 const Klang={
   // Auf der Box braucht die Ausgabe einen größeren Puffer, sonst knackt es, sobald gleichzeitig gezeichnet und gemessen wird.
-  ctx(){return this.c||(this.c=new AudioContext({latencyHint:G?.1:'interactive'}))},
+  ctx(){return this.c||(this.c=new AudioContext({latencyHint:G?D.geraet.tonpuffer||.1:'interactive'}))},
   async wecke(){this.ctx();await this.c.resume();this.messeVorlauf()},
   /** So lange braucht ein Ton vom Anstellen bis zum Lautsprecher, auf der Box gut 0,3 Sekunden. Lieder werden um diese Zeit früher angestellt, damit Bild und Ton zusammenpassen. */
   vorlauf:0,
   messeVorlauf(){
     const c=this.c,s=c.getOutputTimestamp?c.getOutputTimestamp():null,jetztMs=performance.now();let v=s&&s.contextTime>0&&s.performanceTime>0?c.currentTime-s.contextTime-(jetztMs-s.performanceTime)/1000:0;
     if(!(v>.002&&v<.8))v=c.outputLatency||c.baseLatency||0;this.vorlauf=klemme(v,0,.6);
+  },
+  /** Stockt die Ausgabe, bleibt die Uhr des Tons hinter der wahren Uhr zurück. Das ist die einzige Spur, die ein Aussetzer der Musik hinterlässt. */
+  aussetzer:0,
+  wacht(an){
+    clearInterval(this.wachuhr);if(!an)return;const c=this.c;let min=1e9,vorher=null,n=0,hier=0;
+    this.wachuhr=setInterval(()=>{if(c.state!=='running'){vorher=null;min=1e9;n=0;return}min=Math.min(min,performance.now()/1000-c.currentTime);if(++n<20)return;
+      if(vorher!==null&&min-vorher>.04){this.aussetzer++;if(++hier===2&&G&&(D.geraet.tonpuffer||.1)<.3){D.geraet.tonpuffer=+((D.geraet.tonpuffer||.1)+.1).toFixed(1);sichere()}}vorher=min;min=1e9;n=0},100);
   },
   zeit(t){return Math.max(this.c.currentTime,t-jetzt()+this.c.currentTime)},
   stimmen:new Set(),liste:[],
@@ -1293,7 +1314,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='7.5.0';
+const FASSUNG='7.6.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -4877,7 +4898,7 @@ async function spiele(a,o){
   const cv=el('canvas.bahn',{role:'img','aria-label':'Notenbahn mit Zieltönen und deiner Stimme'}),ton=el('div.tonname'),wort=el('div.wort','Mikrofon geht an'),punkte=el('b','0'),serie=el('span'),v=vogel(o.vogel||'melodie','sitzt');
   let bild=0,hoerer=null,ende=false,ketteWeg=null;
   const wer=el('div.wer'),text=o.textart?new Textzeilen(a.noten,{text:o.textart,verdeckt:o.verdeckt,rollen:o.rollen,wechsel:(w,n)=>{if(!o.namen)return;wer.replaceChildren(el('b',o.namen[w]||'Alle'),n!=null&&n!==w?el('span',` gleich: ${o.namen[n]||'Alle'}`):'');wer.style.background=FARBEN[w%8]}}):null;
-  raeumeAuf=()=>{ende=true;Publikum.ende();if(ketteWeg)ketteWeg();Funk.spielt=null;cancelAnimationFrame(bild);Mikro.hoerer.delete(hoerer);Mikro.stop();Mikro.mitschnitt=null;Klang.ruhe();if(o.ton){o.ton.pause();o.ton.src='';}};
+  raeumeAuf=()=>{ende=true;Klang.wacht(false);D.geraet.zuletzt={bremse:Bremse.stufe,lang:Math.round(Bremse.lang*1000),ton:Klang.aussetzer};Publikum.ende();if(ketteWeg)ketteWeg();Funk.spielt=null;cancelAnimationFrame(bild);Mikro.hoerer.delete(hoerer);Mikro.stop();Mikro.mitschnitt=null;Klang.ruhe();if(o.ton){o.ton.pause();o.ton.src='';}};
   // Im Notenblatt stehen die Silben schon unter den Noten.
   const noten=o.notenlied&&S.profil.blattsicht&&!a.blind&&lesbar(o.notenlied,a),platz=el('div.bahnplatz',cv),griff=o.akkorde&&o.akkorde.length&&S.profil.akkordzeile!==false?akkordzeile(o.akkorde,0):null;
   // Effekte: erst planen, dann rechnen, solange die Band noch lädt.
@@ -4957,9 +4978,9 @@ async function spiele(a,o){
   const mikfx=!o.stumm&&LiveStimme.gilt()&&fx.length?await LiveStimme.start():false;if(ende){Mikro.stop();return}let mikinfo=mikfx?{...mikrofonStimmen(a),schlag:a.schlag||.6}:null;
   let ei=0,kette=null;const luecke=e=>{const n=a.noten.find(n=>n.t>=e.bis-.02);return n?n.t-e.bis:4},echos=()=>fx.filter(x=>x.fx==='echo');
   const wirf=T=>{const l=echos();while(ei<l.length&&T>l[ei].bis+D.geraet.verzug/1000+.07){const e=l[ei++];if(lauf.halt==null&&!kette&&!mikfx&&T<e.bis+1.2&&!o.stumm)EchoWurf.wirf(e,lauf.beginn+lauf.schub,a.schlag||.6,luecke(e))}};
-  function hoere(){if(kette){kette.aus();kette=null}if(G||o.stumm||mikfx||!(S.profil.effekte||{}).kopfhoerer||!Mikro.knoten||!Mikro.knoten[0]||!fx.length)return;const c=Klang.ctx(),v=c.createGain();v.gain.value=Math.min(6,(D.geraet.verst||1)*.9);Mikro.knoten[0].connect(v);kette=stimmKette(c,v,c.destination,Object.assign(fx.filter(x=>EFFEKTE[x.fx].a==='stimme'&&x.fx!=='hoch'),{schlag:a.schlag}),t=>Klang.zeit((lauf.beginn??t0)+t),{schlag:a.schlag||.6,trocken:.85});const alt=kette.aus;kette.aus=()=>{alt();v.disconnect()}}
+  function hoere(){if(kette){kette.aus();kette=null}if(G||o.stumm||mikfx||!(S.profil.effekte||{}).kopfhoerer||!Mikro.knoten||!Mikro.knoten[0]||!fx.length)return;const c=Klang.ctx(),v=c.createGain();v.gain.value=Math.min(6,(D.geraet.verst||1)*.9);Mikro.knoten[0].connect(v);kette=stimmKette(c,v,c.destination,Object.assign(fx.filter(x=>EFFEKTE[x.fx].a==='stimme'&&x.fx!=='hoch'),{schlag:a.schlag}),t=>Klang.zeit((lauf.beginn??t0)+t),{schlag:a.schlag||.6,trocken:D.geraet.mithoeren?.85:0});const alt=kette.aus;kette.aus=()=>{alt();v.disconnect()}}
   ketteWeg=()=>{if(kette){kette.aus();kette=null}};if(!o.ton)hoere();
-  let nr=0,letztePunkte=0,letzterSatz=-1,taub=0;
+  let nr=0,letztePunkte=0,letzterSatz=-1,taub=0;Bremse.beginn();Klang.aussetzer=0;Klang.wacht(true);
   // Zählt „Natürlich singen“ mit, sagt ein kurzes Wort neben den Punkten sofort, was gelungen ist.
   const natur=!a.vor.length&&!o.rollen&&!a.blind&&a.noten.filter(n=>n.art==='n').length>12;let zier=0,zierBis=0;
   const schmuck=(t,T)=>{let n=null,i=zier;while(i<a.noten.length&&a.noten[i].t+a.noten[i].d+.3<T)n=a.noten[i++];if(!n)return;zier=i;if(n.art!=='n'||n.bis!=null||n.d<.28)return;const x=verzierungen(n,lauf.inNotenzeit(n.t-.3),mass.oktave,a.noten[i-2],a.noten[i]);
@@ -4969,8 +4990,9 @@ async function spiele(a,o){
     // Hing nur das Bild, kommt der Ton im nächsten Augenblick nach. Darum erst nach einigen Bildern aufgeben.
     taub=Mikro.stille()>3?taub+1:0;if(taub>25){o.raus();melde('Das Mikrofon hat ausgesetzt, zum Beispiel durch einen Anruf. Fang das Lied noch einmal an.');return}
     if(o.ton&&!o.ton.paused){const b=t-o.ton.currentTime*(o.tonfaktor||1);lauf.beginn=lauf.beginn===null||Math.abs(b-lauf.beginn)>.2?b:lauf.beginn+(b-lauf.beginn)*.02}
+    if(!Bremse.dran(t)){bild=requestAnimationFrame(mal);return}
     halte(t);bahn.male(t);const T=lauf.notenzeit(t);if(fxbild)fxbild.male(T);if(o.ton&&!kette&&lauf.beginn!==null&&nr===30)hoere();wirf(T);if(mikfx)LiveStimme.folge(fx,T-D.geraet.verzug/2000,mikinfo);if(text)text.folge(T);if(griff)griff.folge(T);
-    if(++nr%6===0){
+    if(++nr%(Bremse.stufe?3:6)===0){
       if(lauf.halt==null&&o.neuplan&&a.plan&&!a.fest&&!chor.length)passeAn(T);
       lauf.pruefeSatz(t,mass);
       if(lauf.satzFertig!==letzterSatz){letzterSatz=lauf.satzFertig;letztePunkte=Math.round(lauf.stand/10)*10;punkte.textContent=zahl(letztePunkte);if(!zierBis)serie.textContent=lauf.serie>=2?`Serie ${lauf.serie}`:'';lauf.besteSerie=Math.max(lauf.besteSerie||0,lauf.serie);if(fxbild&&lauf.serie>=3&&lauf.serie%3===0)fxbild.gruss('b_licht',T,2.6)}
@@ -5407,10 +5429,10 @@ async function karaSingen(l,art,o={}){
   }
   if(pc){const w=kfWarten=wartezeit('kflied','KaraFun sucht das Lied',6);wort.replaceChildren(w.knoten);pc.starte(l,art==='hoeren').catch(e=>{if(!geht){w.ende();kfWarten=null;if(ort[0]==='karasingen')melde(e.message)}})}
   else if(G){G.kopiere(`${l.titel} ${l.kuenstler}`.trim());G.singenMitKarafun(g.kflink?kfSeite(l):'',hoehe(),g.leisteOben);if(aufBox&&g.kfcode)verbindeBox();else if(aufBox)kfWarten=wartezeit('kfstart','KaraFun öffnet sich',20);if(!G.karafunDa())melde('KaraFun habe ich nicht gefunden. Öffne es selbst, ich höre schon zu.')}
-  let nr=0;
+  let nr=0;Bremse.beginn();
   (function mal(){
-    const t=jetzt();bahn.male(t);if(ohr)LiveStimme.folge(wartet?[]:ohr.jetzt(),t-D.geraet.verzug/1000,{schlag:.5});
-    if(++nr%6===0){
+    const t=jetzt();if(!Bremse.dran(t)){bild=requestAnimationFrame(mal);return}bahn.male(t);if(ohr)LiveStimme.folge(wartet?[]:ohr.jetzt(),t-D.geraet.verzug/1000,{schlag:.5});
+    if(++nr%(Bremse.stufe?3:6)===0){
       const [n,w,ri]=ansage(lauf,t,st);ton.textContent=n||'–';
       if(!(pc&&kfWarten))wort.replaceChildren(...(art==='hoeren'?[`${gehalten()} Töne`]:w?[ri?zeichen(ri>0?'hoch':'runter'):'',w]:[lauf.beginn===null&&mitNoten?'Wartet auf dich':'']));
       if(mitNoten){lauf.pruefeSatz(t,mass);if(warten&&lauf.beginn!==null){warten=false;ordne()}}
@@ -5692,7 +5714,7 @@ function einstellungen(){
       w('Hörmodus',[[false,'Aus'],[true,'An']],g.hoermodus,x=>Hoer.schalte(x),'Alles wird vorgelesen, bedient wird mit Wischen und Tippen, ohne hinzusehen. Von überall geht es auch so: einen Finger drei Sekunden liegen lassen.'),
       w('Übungszeit am Tag',[[10,'10 Minuten'],[15,'15 Minuten'],[25,'25 Minuten']],p.minuten,x=>p.minuten=x),
       w('Was zählt beim Singen?',[[false,'Nur die Melodie'],[true,'Natürlich singen']],!!p.natuerlich,x=>p.natuerlich=x,'„Natürlich singen“ zählt auch Vibrato, Anschleifen, Abfallenlassen, lange Töne und Lautstärke mit.'),
-      effektBlock(),
+      effektBlock(),el('div.eng',el('h3','Bilder beim Singen'),auswahl([['','Automatisch'],['alle','Alle'],['ruhig','Ruhig']],D.geraet.bilder||'',w=>{D.geraet.bilder=w;delete D.geraet.bremse;sichere()}),el('p.klein.leise','Automatisch heißt: Kommt das Gerät nicht nach, zeichnet Stimmwerk weniger, damit der Ton nicht stockt.')),
       w('Andere Oktave erlaubt?',[[true,'Ja'],[false,'Nein']],p.oktave,x=>p.oktave=x,'Mit „Ja“ darfst du ein Lied eine Oktave tiefer oder höher singen.'),
       w('Leiste über KaraFun',[[true,'Oben'],[false,'Unten']],g.leisteOben,x=>g.leisteOben=x),
       G&&w('Fernseher als Bühne',[[true,'An'],[false,'Aus']],g.tv,x=>{g.tv=x;G.tvErlaubt(x)},`Steckt ein Fernseher am HDMI-Anschluss, zeigt er Noten und Text groß. ${TV.da()?'Gerade verbunden.':'Gerade ist keiner verbunden.'}`),
@@ -6025,9 +6047,9 @@ const Hoer={
     f.addEventListener('pointerup',ende);f.addEventListener('pointercancel',e=>{p.delete(e.pointerId);clearTimeout(lang)});
   }
 };
-/* Wer den Bildschirm nicht sieht, findet keinen Schalter. Darum genügt es, den Finger irgendwo liegen zu lassen. */
+/* Wer den Bildschirm nicht sieht, findet keinen Schalter. Darum genügt es, den Finger irgendwo liegen zu lassen. Ausgenommen sind Tasten, die man beim Spielen selbst gedrückt hält. */
 (()=>{let uhr=null,x=0,y=0;const weg=()=>clearTimeout(uhr);
-  document.addEventListener('pointerdown',e=>{weg();if(Hoer.an||document.body.classList.contains('leiste')||e.target.closest('input,textarea,canvas'))return;x=e.clientX;y=e.clientY;uhr=setTimeout(()=>Klang.wecke().then(()=>Hoer.schalte(true)),2500)});
+  document.addEventListener('pointerdown',e=>{weg();if(Hoer.an||document.body.classList.contains('leiste')||e.target.closest('input,textarea,canvas,.pult,[data-m]'))return;x=e.clientX;y=e.clientY;uhr=setTimeout(()=>Klang.wecke().then(()=>Hoer.schalte(true)),2500)});
   document.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>20)weg()});document.addEventListener('pointerup',weg);document.addEventListener('pointercancel',weg)})();
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('input,textarea'))e.preventDefault()});
 document.addEventListener('keydown',e=>{
@@ -6369,7 +6391,7 @@ SEITEN.archiv=()=>{
 const TV={
   da:()=>!!(G&&G.tvDa&&G.tvDa()),
   schick(o){if(this.da())G.tv(JSON.stringify(o))},
-  start(a,o,fx=[]){this.nr=0;this.schick({art:'start',fx:fx.filter(x=>EFFEKTE[x.fx].a==='bild').map(x=>({fx:x.fx,t:x.t,bis:x.bis,g:x.g})),noten:a.noten.map(n=>({t:n.t,d:n.d,m:n.m,bis:n.bis,txt:o.verdeckt&&o.verdeckt(n.satz)?(n.txt||'').replace(/\p{L}/gu,'·'):n.txt,art:n.art,gold:n.gold,satz:n.satz,luft:n.luft,huelle:n.huelle,kraft:n.kraft,weich:n.weich})),vor:a.vor.length<400?a.vor:[],blind:a.blind,ausdruck:a.ausdruck,titel:o.titel,namen:o.namen||null,rollen:o.rollen?[...new Set(a.noten.map(n=>n.satz))].reduce((r,s)=>(r[s]=o.rollen(s),r),{}):null,textart:o.textart||null,design:S.profil.design,linie:S.profil.linie,oktave:S.profil.oktave,tonnamen:S.profil.tonnamen,grund:a.grund,moll:istMoll(a.akkorde),textgroesse:D.geraet.textgroesse,atem:a.atem||[],zaehl:a.zaehl||[],tief:S.profil.tief,hoch:S.profil.hoch})},
+  start(a,o,fx=[]){this.nr=0;this.schick({art:'start',bilder:D.geraet.bilder||'',bremse:Math.max(1,D.geraet.bremse??1),fx:fx.filter(x=>EFFEKTE[x.fx].a==='bild').map(x=>({fx:x.fx,t:x.t,bis:x.bis,g:x.g})),noten:a.noten.map(n=>({t:n.t,d:n.d,m:n.m,bis:n.bis,txt:o.verdeckt&&o.verdeckt(n.satz)?(n.txt||'').replace(/\p{L}/gu,'·'):n.txt,art:n.art,gold:n.gold,satz:n.satz,luft:n.luft,huelle:n.huelle,kraft:n.kraft,weich:n.weich})),vor:a.vor.length<400?a.vor:[],blind:a.blind,ausdruck:a.ausdruck,titel:o.titel,namen:o.namen||null,rollen:o.rollen?[...new Set(a.noten.map(n=>n.satz))].reduce((r,s)=>(r[s]=o.rollen(s),r),{}):null,textart:o.textart||null,design:S.profil.design,linie:S.profil.linie,oktave:S.profil.oktave,tonnamen:S.profil.tonnamen,grund:a.grund,moll:istMoll(a.akkorde),textgroesse:D.geraet.textgroesse,atem:a.atem||[],zaehl:a.zaehl||[],tief:S.profil.tief,hoch:S.profil.hoch})},
   neueZeiten(a){this.schick({art:'zeiten',z:a.noten.map(n=>[+n.t.toFixed(3),+n.d.toFixed(3),n.luft||0]),atem:a.atem,zaehl:a.zaehl,ende:a.ende})},
   takt(lauf,T){const neu=lauf.rahmen.slice(this.nr);this.nr=lauf.rahmen.length;this.schick({art:'t',T,f:neu.map(f=>[+lauf.stelle(f).toFixed(3),f.m===null?null:+f.m.toFixed(2),...(lauf.ausdruck?[+f.pegel.toFixed(4)]:[])]),l:lauf.ausdruck?+lauf.lautmitte.toFixed(1):undefined,p:Math.round(lauf.stand/10)*10,s:lauf.serie,r:lauf.ruf&&lauf.ruf.neu?(lauf.ruf.neu=false,lauf.ruf.text):null})},
   tafel(titel,text,zeilen,qr){this.schick({art:'tafel',titel,text,qr:qr||null,zeilen:zeilen&&zeilen.length?zeilen:null,design:S.profil.design})}
@@ -6382,11 +6404,11 @@ function starteTV(){
     if(was!=='tv')return;const o=JSON.parse(roh);if(o.design){S.profil.design=o.design;zeigeDesign()}
     if(o.art==='tafel'){cancelAnimationFrame(bild);lauf=null;ruhe(o.titel,o.text,o.zeilen,o.qr)}
     else if(o.art==='start'){
-      cancelAnimationFrame(bild);Object.assign(S.profil,{linie:o.linie,oktave:o.oktave,tonnamen:o.tonnamen,tief:o.tief,hoch:o.hoch});
+      cancelAnimationFrame(bild);D.geraet.bilder=o.bilder;D.geraet.bremse=o.bremse;Bremse.beginn();Object.assign(S.profil,{linie:o.linie,oktave:o.oktave,tonnamen:o.tonnamen,tief:o.tief,hoch:o.hoch});
       D.geraet.textgroesse=o.textgroesse||1;zeigeGroesse();lauf=new Lauf({noten:o.noten,vor:o.vor,blind:o.blind,ausdruck:o.ausdruck,atem:o.atem,zaehl:o.zaehl,grund:o.grund,moll:o.moll},jetzt()+.6);const rolle=o.rollen?s=>o.rollen[s]:null,cv=el('canvas.bahn');pkt=el('b','0');serie=el('span');const wer=el('div.wer');
       text=o.textart?new Textzeilen(o.noten,{text:o.textart,rollen:rolle,wechsel:w=>{if(o.namen){wer.textContent=o.namen[w]||'Alle';wer.style.background=FARBEN[w%8]}}}):null;bahn=new Bahn(cv,lauf,{rollen:rolle,ohneText:!!text});const fb=o.fx&&o.fx.length?EffektBild.neu(o.fx):null;
       setze(el('div.buehne',fb&&fb.cv,el('div.kopf',el('h1',o.titel),o.namen&&wer,el('div.live',pkt,' ',serie)),cv,text&&text.knoten));abstand=0;
-      (function mal(){const t=jetzt();if(!lauf)return;bahn.male(t);if(fb)fb.male(lauf.notenzeit(t));if(text)text.folge(lauf.notenzeit(t));bild=requestAnimationFrame(mal)})();
+      (function mal(){const t=jetzt();if(!lauf)return;if(!Bremse.dran(t)){bild=requestAnimationFrame(mal);return}bahn.male(t);if(fb)fb.male(lauf.notenzeit(t));if(text)text.folge(lauf.notenzeit(t));bild=requestAnimationFrame(mal)})();
     }else if(o.art==='zeiten'&&lauf){lauf.noten.forEach((n,i)=>{const z=o.z[i];if(z){n.t=z[0];n.d=z[1];n.luft=z[2]||undefined}});lauf.nachgemessen(o);
     }else if(o.art==='t'&&lauf){
       const b=jetzt()-o.T;abstand=abstand?Math.abs(b-abstand)>.25?b:abstand+(b-abstand)*.1:b;lauf.beginn=abstand;
@@ -7625,19 +7647,22 @@ async function geradeziehen(x,rate,noten,staerke,zeig=()=>{},rueck=null,weit=2.6
 const alsDb=v=>v>0?`${Math.round(20*Math.log10(v))} dB`:'still';
 const quellenname=q=>(QUELLEN.find(x=>x[0]===q)||[0,q])[1];
 let atemprobe='';
-SEITEN.pruefung=()=>{
-  const g=D.geraet,bericht=el('pre.bericht'),stand=el('p.wort',{role:'status'});let weg=false;raeumeAuf=()=>{weg=true;Mikro.stop();Klang.ruhe();Stimme.still()};
-  const zeig=()=>{
-    const z=[`Stimmwerk ${FASSUNG}, ${heute()}`,`Browser: ${(/Chrome\/[\d.]+/.exec(navigator.userAgent)||['unbekannt'])[0]}`];
+/** Alles, was bei der Fehlersuche hilft. Keine Lieder, keine Konten. Auch das Handy kann es abholen. */
+function pruefText(){
+    const g=D.geraet,z=[`Stimmwerk ${FASSUNG}, ${heute()}`,`Browser: ${(/Chrome\/[\d.]+/.exec(navigator.userAgent)||['unbekannt'])[0]}`];
     if(Klang.c)z.push(`Ton: ${Klang.c.sampleRate} Hz, Puffer ${Math.round((Klang.c.baseLatency||0)*1000)} ms, Ausgabe ${Math.round((Klang.c.outputLatency||0)*1000)} ms, vorgezogen um ${Math.round(Klang.vorlauf*1000)} ms`);
     z.push(`Mikrofon: ${quellenname(g.quelle)}, ${ARTEN[g.art]||'Eingang automatisch'}, +${Math.round(20*Math.log10(g.verst||1))} dB, Schwelle ${(g.schwelle*100).toFixed(2)} %`,`Verzögerung im Mikrofon: ${g.verzug} ms${messeVerzug.guete?`, Güte ${messeVerzug.guete.toFixed(1)}`:''}`);
     for(const e of letzteSuche)z.push(`  ${quellenname(e.quelle)} / ${ARTEN[e.art]||(e.art?'Art '+e.art:'automatisch')}: ${e.zu?'geht nicht auf':`${alsDb(e.laut)}, Ton erkannt ${Math.round(e.klar*100)} %`}`);
     if(atemprobe)z.push(atemprobe);
-    {const m=g.mikmess,l=g.fxstand;if(m)z.push(`Effekte: ${Math.round(m.weg*1000)} ms Laufzeit, Schleife ${m.schleife.toFixed(2)}, höchstens ${m.hoechstens.toFixed(2)}`);if(l)z.push(`Effekte zuletzt: Weg ${Math.round(l.weg*1000)} ms, ${l.rate} Hz, Vorrat ${l.polster}, verloren ${l.verloren}, Pfiffe ${l.pfiffe}`)}
-    if((D.geraet.kflog||[]).length)z.push('KaraFun zuletzt:\n  '+D.geraet.kflog.slice(-14).join('\n  '));
+    {const m=g.mikmess,l=g.fxstand;if(m)z.push(`Effekte: ${Math.round(m.weg*1000)} ms Laufzeit, Schleife ${m.schleife.toFixed(2)}, höchstens ${m.hoechstens.toFixed(2)}`);if(l)z.push(`Effekte zuletzt: Weg ${Math.round(l.weg*1000)} ms, ${l.rate} Hz, Vorrat ${l.vorrat??'?'} ms, ${l.leer??'?'} Mal leer, ${l.verloren} ms weggelassen, Rechenzeit ${Math.round((l.last||0)*100)} %, höchstens ${Math.round((l.spitze||0)*100)} %, Pfiffe ${l.pfiffe}`);if(g.zuletzt)z.push(`Letztes Lied: Bilder Stufe ${g.zuletzt.bremse}, längste Pause ${g.zuletzt.lang} ms, Musik ${g.zuletzt.ton} Mal ausgesetzt, Tonpuffer ${Math.round((g.tonpuffer||.1)*1000)} ms`)}
+    if((D.geraet.kflog||[]).length)z.push('KaraFun zuletzt:\n  '+D.geraet.kflog.slice(-24).join('\n  '));
     if(G)try{z.push(G.pruefbericht())}catch(e){z.push('Gerätebericht: '+e.message)}
-    bericht.textContent=z.join('\n');
-  };
+    return z.join('\n');
+}
+Object.assign(Funk,{bericht(){return {text:pruefText()}}});Object.assign(Funk.erlaubt,{bericht:1});
+SEITEN.pruefung=()=>{
+  const g=D.geraet,bericht=el('pre.bericht'),stand=el('p.wort',{role:'status'});let weg=false;raeumeAuf=()=>{weg=true;Mikro.stop();Klang.ruhe();Stimme.still()};
+  const zeig=()=>{bericht.textContent=pruefText()};
   const mach=(t,f)=>{const b=knopf(t,async()=>{b.disabled=true;try{await Klang.wecke();await f()}catch(e){stand.textContent=e.message}if(!weg){b.disabled=false;zeig()}});return b};
   zeig();
   return el('div.stapel',el('div.kopf',el('h1','Gerät prüfen'),zurueckKnopf('Einstellungen','ich','einst')),el('p.gross','Führ die Prüfungen nacheinander aus. Danach mach ein Foto vom Bericht oder speichere ihn auf den USB-Stick. Damit lässt sich der Fehler im Chat genau finden.'),
@@ -8653,11 +8678,11 @@ const KfFern={
   },
   async starte(l,hoeren){
     this.unser='sucht';this.unserDa=false;await this.verbinde();for(let i=0;i<30&&!this.lied&&this.an();i++)await warte(.1);
-    if(!l.kffern){const x=besterTreffer(await this.suche(`${l.titel} ${l.kuenstler||''}`.trim()),l)||besterTreffer(await this.suche(l.titel),l);if(!x)throw new Error(`„${l.titel}“ habe ich in KaraFun nicht gefunden.`);l.kffern=x.id;l.kfdauer=x.dauer;sichere()}
+    if(!l.kffern){let x=null;this.notiz('Ich suche das Lied');try{x=besterTreffer(await this.suche(`${l.titel} ${l.kuenstler||''}`.trim()),l)||besterTreffer(await this.suche(l.titel),l)}catch(e){this.notiz(e.message);if(!l.kfid)throw e;x={id:Number(l.kfid),dauer:null}}if(!x)throw new Error(`„${l.titel}“ habe ich in KaraFun nicht gefunden.`);l.kffern=x.id;l.kfdauer=x.dauer;sichere()}
     // Läuft oder wartet schon etwas, kommt das neue Lied direkt dahinter und wird vorgezogen.
     const hinten=!!(this.lied&&this.lied.id!==null),vorher=new Set([...this.leer().schlange.map(x=>x.id),...(hinten?[this.lied.id]:[])]),istNeu=x=>!vorher.has(x.id)&&(x.song===null||x.song===Number(l.kffern)),spuren=hoeren?[{track:{type:4},volume:0},{track:{type:5},volume:100}]:undefined;
     this.vorSpuren=hoeren?(this.leer().laut.length?this.leer().laut.map(x=>[x.art,x.wert]):[['bv',100],['lead1',0]]):null;
-    await this.bitte('remote.AddToQueueRequest',{song:{type:1,id:l.kffern},options:{singer:S.name||'Stimmwerk',pitch:l.tonart||0,tempo:(l.tempo||100)-100,...(spuren?{tracks:spuren}:{})},position:hinten?1:0});
+    this.notiz('Ich schicke das Lied');await this.bitte('remote.AddToQueueRequest',{song:{type:1,id:l.kffern},options:{singer:S.name||'Stimmwerk',pitch:l.tonart||0,tempo:(l.tempo||100)-100,...(spuren?{tracks:spuren}:{})},position:hinten?1:0});
     for(let i=0;i<40&&!this.leer().schlange.some(istNeu);i++)await warte(.1);
     const neu=this.leer().schlange.find(istNeu);this.ziel=neu?neu.id:null;this.unser=this.ziel;if(this.lied&&this.lied.id===this.unser)this.unserDa=true;
     if(hinten)await this.bitte('remote.NextRequest',{});
@@ -8691,23 +8716,29 @@ function ziffernfeld(fertig){
 const KF_NUMMER_WO=()=>[el('li','Öffne die KaraFun-App und tipp auf das Zahnrad oder das Zeichen für die Fernbedienung.'),el('li','Schalte „Fernbedienung“ ein. Unter dem QR-Code steht karafun.com/ und dahinter eine Nummer mit sechs Ziffern.')];
 SEITEN.kffern=()=>steuerSeite(KfFern,{
   titel:'KaraFun steuern',text:G?'Mit der Nummer aus KaraFun startet Stimmwerk die Lieder von selbst und stellt Tonart, Tempo und Leitstimme. Noten und Text laufen dann richtig mit. Das geht direkt hier auf der Box, ohne PC.':'KaraFun läuft auf der Box, am Fernseher oder am PC, und du suchst die Lieder hier aus. Noten und Text laufen hier mit, und Stimmwerk hört dir zu.',
-  schritte:[...KF_NUMMER_WO(),el('li',G?'Lass die Fernbedienung an, komm hierher zurück, trag die Nummer ein und tipp auf „Speichern und ausprobieren“. Stimmwerk holt KaraFun dann nach vorn und meldet unten in der Leiste, ob es antwortet.':'Trag die Nummer hier ein. Beim nächsten Mal weiß Stimmwerk sie noch.')],
+  schritte:[...KF_NUMMER_WO(),el('li',G?'Lass die Fernbedienung an, komm hierher zurück, trag die Nummer ein und tipp auf „Speichern und ausprobieren“. Stimmwerk holt KaraFun dann nach vorn, startet zur Probe „Griechischer Wein“ und sagt unten in der Leiste, ob es geklappt hat.':'Trag die Nummer hier ein. Beim nächsten Mal weiß Stimmwerk sie noch.')],
   probe:()=>G&&D.geraet.kfweg!=='fern'?kfProbe:null,
   feld:'Nummer aus KaraFun',wert:D.geraet.kfcode||'',beispiel:'123456',zahl:true,
   merke:w=>{const n=w.replace(/\D/g,'').slice(-6);if(n.length<5)throw new Error('Die Nummer hat sechs Ziffern.');D.geraet.kfcode=n;if(D.geraet.kfweg==='pc')D.geraet.kfweg='app';sichere();KfFern.trenne()},
   suchtext:'Ich melde mich bei KaraFun an',da:'Verbunden. Such dir unten ein Lied aus.',vergiss:()=>{D.geraet.kfcode='';sichere()}
 });
-/** Auf der Box: KaraFun nach vorn holen und dabei schauen, ob es antwortet. Vorher geht das nicht, weil Android immer nur eine App wach hält. */
+const KF_PROBE={titel:'Griechischer Wein',kuenstler:'Udo Jürgens'};
+/** Auf der Box: KaraFun nach vorn holen, schauen, ob es antwortet, und ein Lied zur Probe starten. Vorher geht das nicht, weil Android immer nur eine App wach hält. */
 function kfProbe(){
   if(!G.karafunDa()){melde('Die KaraFun-App habe ich auf der Box nicht gefunden.');return}
   if(!G.darfDrueber()){melde('Erlaube Stimmwerk zuerst die Leiste über anderen Apps, unter „KaraFun“, „Einrichten“.');return}
   verlasse();const g=D.geraet,H=t=>t?150:92;let aus=false,w=null,text='',tippt=false,gut=false;ort=['karasingen'];setze(el('div.mitteblatt',el('h1','KaraFun')));
-  const weg=()=>{G.zurueckZurApp();gehe('kffern')},stelle=()=>G.leisteAendern(H(tippt),g.leisteOben);
+  const weg=()=>{if(KfFern.an()&&KfFern.leer().art==='playing')KfFern.sende('pause');G.zurueckZurApp();gehe('kffern')},stelle=()=>G.leisteAendern(H(tippt),g.leisteOben);
   const zeig=()=>{document.body.className='leiste';const neu=knopf('Nummer ändern',()=>{aus=true;tippt=true;stelle();zeig()});
     if(tippt)setze(el('div.kfleiste.zweizeilig',el('span.leise','Die sechs Ziffern stehen in KaraFun unter „Fernbedienung“ hinter karafun.com/'),el('div.zeile',ziffernfeld(n=>{g.kfcode=n;sichere();KfFern.trenne();tippt=false;stelle();los()}),knopf('Doch nicht',()=>{tippt=false;stelle();zeig()}))));
-    else setze(el('div.kfleiste',w?w.knoten:el('span.eng',el('b',gut?'KaraFun antwortet':'Hat nicht geklappt'),el('span.leise.klein',text)),el('div.zeile',!w&&!gut&&knopf('Noch einmal',los),!gut&&neu,knopf(g.leisteOben?'Nach unten':'Nach oben',()=>{g.leisteOben=!g.leisteOben;sichere();stelle();zeig()}),knopf('Zurück zu Stimmwerk',weg,gut?'.haupt':''))))};
+    else setze(el('div.kfleiste',w?w.knoten:el('span.eng',el('b',gut?'Es klappt':'Hat nicht geklappt'),el('span.leise.klein',text)),el('div.zeile',!w&&!gut&&knopf('Noch einmal',los),!gut&&neu,knopf(g.leisteOben?'Nach unten':'Nach oben',()=>{g.leisteOben=!g.leisteOben;sichere();stelle();zeig()}),knopf('Zurück zu Stimmwerk',weg,gut?'.haupt':''))))};
   async function los(){aus=false;const x=w=wartezeit('kfstart','KaraFun öffnet sich',20),gilt=()=>!aus&&w===x;KfFern.sagt=t=>gilt()&&x.sag(t);zeig();KfFern.notiz('Probe');
-    try{await KfFern.verbinde(75,gilt);if(!gilt())return;x.ende(true);gut=true;text='Ab jetzt startet Stimmwerk die Lieder von selbst.'}catch(e){if(!gilt()){x.ende();return}x.ende();text=e.message}w=null;KfFern.sagt=null;zeig()}
+    try{
+      await KfFern.verbinde(75,gilt);if(!gilt())return;x.sag('Verbunden. Ich schicke ein Lied zur Probe');const l=KF_PROBE;await KfFern.starte(l);
+      let da=false;for(let i=0;i<150&&gilt()&&!da;i++){await warte(.2);const s=KfFern.lied;da=!!s&&s.id===KfFern.unser&&KfFern.leer().art==='playing'}
+      if(!gilt())return;if(!da)throw new Error(KfFern.unserDa?'KaraFun hat das Lied, spielt es aber nicht ab. Tipp dort einmal auf „Abspielen“ und schick mir den Bericht.':'KaraFun ist verbunden, nimmt das Lied aber nicht an. Schick mir den Bericht.');
+      x.ende(true);gut=true;text=`„${l.titel}“ läuft. Ab jetzt startet Stimmwerk die Lieder von selbst.`;
+    }catch(e){if(!gilt()){x.ende();return}x.ende();text=e.message;KfFern.notiz(e.message)}w=null;KfFern.sagt=null;zeig()}
   nachVorn=(was,v)=>{if(was==='leiste'){if(v)los();else weg()}if(was==='fenster')gehe('kffern')};
   raeumeAuf=()=>{aus=true;KfFern.sagt=null;nachVorn=null;if(w)w.ende();document.body.className=''};G.singenMitKarafun('',H(),g.leisteOben);
 }
@@ -10328,10 +10359,10 @@ const EffektBild={
       gruss(fx,T,d=2.2,g=.6){extra=extra.filter(x=>x.bis>T).slice(-2);if(!ruhig&&!extra.some(x=>x.fx===fx)&&!l.some(x=>x.t<T+.5&&x.bis>T))extra.push({fx,t:T,bis:T+d,g})},
       male(T){
         // Die Box zeichnet nebenbei Noten und hört zu, ihr reicht jedes zweite Bild.
-        if(G&&++nr%2)return;const an=[...l,...extra].filter(x=>T>=x.t-.05&&T<x.bis+.9);if(!an.length){if(!leer){cv.getContext('2d').clearRect(0,0,cv.width,cv.height);leer=true}return}
-        const B0=cv.clientWidth,H0=cv.clientHeight;if(!B0||!H0)return;const k=Math.min(1,(G?760:1100)/B0),B=Math.round(B0*k),H=Math.round(H0*k);if(cv.width!==B||cv.height!==H){cv.width=B;cv.height=H}
+        if(G&&!Bremse.stufe&&++nr%2)return;const an=Bremse.stufe>2?[]:[...l,...extra].filter(x=>T>=x.t-.05&&T<x.bis+.9);if(!an.length){if(!leer){cv.getContext('2d').clearRect(0,0,cv.width,cv.height);leer=true}return}
+        const B0=cv.clientWidth,H0=cv.clientHeight;if(!B0||!H0)return;const k=Math.min(1,(Bremse.stufe>1?520:G?760:1100)/B0),B=Math.round(B0*k),H=Math.round(H0*k);if(cv.width!==B||cv.height!==H){cv.width=B;cv.height=H}
         const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.clearRect(0,0,B,H);leer=false;
-        for(const x of an){const u=T-x.t,D=x.bis-x.t,a=klemme(u/.7,0,1)*klemme((x.bis+.9-T)/1.1,0,1)*(.55+.45*x.g);g.save();EffektBild.art[x.fx](g,B,H,{T:ruhig?x.t:T,u:ruhig?Math.min(1.5,D/2):u,D,a,n:klemme(.45+.55*x.g,.3,1)*klemme(B*H/5e5,.45,1)*(G?.75:1)});g.restore()}g.globalAlpha=1;
+        for(const x of an){const u=T-x.t,D=x.bis-x.t,a=klemme(u/.7,0,1)*klemme((x.bis+.9-T)/1.1,0,1)*(.55+.45*x.g);g.save();EffektBild.art[x.fx](g,B,H,{T:ruhig?x.t:T,u:ruhig?Math.min(1.5,D/2):u,D,a,n:klemme(.45+.55*x.g,.3,1)*klemme(B*H/5e5,.45,1)*(Bremse.stufe>1?.5:G?.75:1)});g.restore()}g.globalAlpha=1;
       }};
   }
 };
@@ -10506,9 +10537,9 @@ const FXREGLER=['hall','nachhall','hell','echo','echozeit','zurueck','doppel','s
 class StimmeffektJS{
   constructor(R){
     this.R=R;const z=this.z=new Float32Array(14),i=this.i=new Float32Array(14);z[1]=i[1]=1.6;z[2]=i[2]=.5;z[4]=i[4]=.4;z[5]=i[5]=.45;z[13]=i[13]=1;let n=1;while(n<R*4)n<<=1;this.L=new Float32Array(n);this.M=n-1;this.w=0;
-    this.hp=this.sieb('hoch',130,.7);this.hu=0;this.tor=0;this.schwelle=.006;this.offen=0;this.LG=[.0297,.0371,.0411,.0437,.0533,.0601,.0671,.0743];this.lt=this.LG.map(s=>new Float32Array(Math.round(s*R)+40));this.lo=new Int32Array(8);this.da=new Float32Array(8);this.zu=new Float32Array(8);this.we=new Float32Array(8);this.y=new Float32Array(8);
+    this.hp=this.sieb('hoch',130,.7);this.mi=this.sieb('tief',7000,.7);this.nr=0;this.gH=this.gE=0;this.gG=1;this.sH=this.sE=this.sG=0;this.w1=this.w2=0;this.br=0;this.ruhe=0;this.hu=0;this.tor=0;this.schwelle=.006;this.offen=0;this.LG=[.0297,.0371,.0411,.0437,.0533,.0601,.0671,.0743];this.lt=this.LG.map(s=>new Float32Array(Math.round(s*R)+40));this.lo=new Int32Array(8);this.da=new Float32Array(8);this.zu=new Float32Array(8);this.we=new Float32Array(8);this.y=new Float32Array(8);
     this.vl=new Float32Array(Math.round(.02*R));this.vo=0;this.st=[.0047,.0036,.0127,.0093].map(s=>new Float32Array(Math.round(s*R)));this.so=new Int32Array(4);this.nh=-1;this.eL=new Float32Array(R*2);this.eR=new Float32Array(R*2);this.eo=0;this.tl=this.tr=0;this.ab=.4;
-    this.v=[{d:480,a:0,b:1},{d:480,a:0,b:1}];this.per=0;this.sm=0;this.ph=0;this.ka=new Float32Array(Math.round(.0092*R));this.ko=0;this.mH=this.sieb('hoch',520,.8);this.mT=this.sieb('tief',4300,.8);this.mP=this.sieb('glocke',1900,1.4,8);
+    this.v=[{d:480,a:0,b:1,s:0},{d:480,a:0,b:1,s:0}];this.per=0;this.sm=0;this.ph=0;this.ka=new Float32Array(Math.round(.0092*R));this.ko=0;this.mH=this.sieb('hoch',520,.8);this.mT=this.sieb('tief',4300,.8);this.mP=this.sieb('glocke',1900,1.4,8);
     this.sicher=1;this.pfiffe=0;this.stumm=1;this.hpg=0;this.la=0;this.vp=0;this.op=0;this.pr=0;this.pegel=0;
   }
   sieb(art,f,q,db=0){const w=2*Math.PI*f/this.R,c=Math.cos(w),a=Math.sin(w)/2/q,A=10**(db/40),k=art==='hoch'?[(1+c)/2,-1-c,(1+c)/2,1+a,-2*c,1-a]:art==='tief'?[(1-c)/2,1-c,(1-c)/2,1+a,-2*c,1-a]:[1+a*A,-2*c,1-a*A,1+a/A,-2*c,1-a/A];return {k:[k[0]/k[3],k[1]/k[3],k[2]/k[3],k[4]/k[3],k[5]/k[3]],a:0,b:0,c:0,d:0}}
@@ -10516,30 +10547,35 @@ class StimmeffektJS{
   setze(w,ab){const max=[1.5,6,1,1.5,1.9,.72,1.2,1.2,12,1.2,12,1.2,1.2,8],z=this.z,i=this.i;for(let k=0;k<14&&k<w.length;k++)if(Number.isFinite(w[k]))z[k]=Math.max(k===8||k===10?-12:k===1?.2:0,Math.min(max[k],w[k]));if(i[7]<.01)i[8]=z[8];if(i[9]<.01)i[10]=z[10];if(ab)this.ab=Math.max(.12,Math.min(1.9,ab))}
   lies(d){const p=this.w-Math.max(1,Math.min(this.M-3,d)),a=Math.floor(p),f=p-a,L=this.L,M=this.M;return L[a&M]*(1-f)+L[a+1&M]*f}
   periode(){const R=this.R,L=this.L,M=this.M,s=this.w,q=Math.max(1,R/8000|0),min=Math.round(R/900/q),max=Math.round(R/70/q),w=Math.round(R*.022/q);let best=1e9,su=0,wo=0;for(let t=1;t<=max;t++){let d=0;for(let i=0;i<w;i++)d+=Math.abs(L[s-i*q&M]-L[s-(i+t)*q&M]);su+=d;const v=d*t/(su+1e-9);if(t>=min&&v<best*.92){best=v;wo=t}}this.per=best<.5?wo*q:0}
-  stimme(o,halb){
-    const R=this.R,v=2**(halb/12),min=.006*R,max=.034*R;o.d+=1-v;if(o.b<1)o.a+=1-v;
+  /** Weiche Grenze bei ±1, fast wie tanh, aber viel schneller. */
+  rund(x){return x>3?1:x<-3?-1:x*(27+x*x)/(27+9*x*x)}
+  /** Alle 16 Werte neue Regler. Laut und leise gleiten dazwischen weiter. */
+  regler(gl,tr){const I=this.i,z=this.z,R=this.R,T=2*Math.PI;this.gH=I[0];this.gE=I[3];this.gG=I[13];for(let k=0;k<14;k++)I[k]+=(z[k]-I[k])*(k===1||k===13?tr:gl);this.sH=(I[0]-this.gH)/16;this.sE=(I[3]-this.gE)/16;this.sG=(I[13]-this.gG)/16;if(I[6]>.001){this.ph+=16/R;this.w1=Math.sin(this.ph*T*.62);this.w2=Math.sin(this.ph*T*.47+1)}if(I[7]>.001)this.v[0].s=1-2**(I[8]/12);if(I[9]>.001)this.v[1].s=1-2**(I[10]/12)}
+  stimme(o){
+    const R=this.R,min=.006*R,max=.034*R;o.d+=o.s;if(o.b<1)o.a+=o.s;
     if(o.b>=1&&(o.d<min||o.d>max)){o.a=o.d;const P=this.per||.009*R,n=Math.max(1,(max-min)*.7/P|0),nach=Math.max(min,Math.min(max,o.d+(o.d<min?n:-n)*P)),w=Math.round(.006*R),r=Math.round(Math.min(P*.35,.003*R)),L=this.L,M=this.M,s=this.w;let best=-2,wo=nach;
       for(let q=-r;q<=r;q+=2){let S=0,A=1e-9,B=1e-9;for(let i=0;i<w;i+=3){const a=L[s-o.a-i&M],b=L[s-nach-q-i&M];S+=a*b;A+=a*a;B+=b*b}const k=S/Math.sqrt(A*B);if(k>best){best=k;wo=nach+q}}o.d=Math.max(2,wo);o.b=0}
     let y=this.lies(o.d);if(o.b<1){const w=.5-.5*Math.cos(Math.PI*o.b);y=y*w+this.lies(o.a)*(1-w);o.b+=1/(.009*R)}return y;
   }
   rechne(ein,l,r){
-    const R=this.R,z=this.z,I=this.i,e=s=>1-Math.exp(-1/(s*R)),gl=e(.03),tr=e(.09),auf=e(.004),zu=e(.09),T=2*Math.PI;let sp=0;
+    const R=this.R,z=this.z,I=this.i,e=(s,n=1)=>1-Math.exp(-n/(s*R)),gl=e(.03,16),tr=e(.09,16),auf=e(.004),zu=e(.09);let sp=0;
+    if(this.ruhe>R*7){let h=0;for(let i=0;i<ein.length;i++)h=Math.max(h,Math.abs(ein[i]));if(h<this.schwelle){l.fill(0);r.fill(0);I.set(z);this.pegel=h;return}}
     for(let i=0;i<ein.length;i++){
-      for(let k=0;k<14;k++)I[k]+=(z[k]-I[k])*(k===1||k===13?tr:gl);
-      let x=this.siebe(this.hp,ein[i]);const a=Math.abs(x);if(a>sp)sp=a;this.hu+=(a-this.hu)*(a>this.hu?auf:zu);if(this.hu>this.schwelle)this.offen=R/4;else if(this.hu>this.schwelle*.6&&this.offen>0)this.offen=Math.max(this.offen,R/20);if(this.offen>0)this.offen--;
+      if(--this.nr<0){this.nr=15;this.regler(gl,tr)}this.gH+=this.sH;this.gE+=this.sE;this.gG+=this.sG;
+      let x=this.siebe(this.mi,this.siebe(this.hp,ein[i]));const a=Math.abs(x);if(a>sp)sp=a;this.hu+=(a-this.hu)*(a>this.hu?auf:zu);if(this.hu>this.schwelle)this.offen=R/4;else if(this.hu>this.schwelle*.6&&this.offen>0)this.offen=Math.max(this.offen,R/20);if(this.offen>0){this.offen--;this.ruhe=0}else if(this.ruhe<=R*7)this.ruhe++;
       this.la+=(this.hu-this.la)/(.04*R);if(this.pr>0){if(--this.pr===0){if(this.la<this.vp*.45){this.pfiffe++;this.sicher=Math.max(.12,this.sicher*.6)}this.op=0;this.hpg=this.la}}else{this.hpg=Math.max(this.la,this.hpg*(1-.25/R));if(this.offen<=0||this.la<this.hpg*.3)this.op=0;else if(++this.op>R*3){this.vp=this.la;this.pr=Math.round(R*.38)}}
       this.tor+=((this.offen>0?1:0)-this.tor)*(this.offen>0?auf:zu);x*=this.tor/(1+Math.max(0,this.hu-.12)*5);this.w=this.w+1&this.M;this.L[this.w]=x;if(++this.sm>=R/100){this.sm=0;if(I[7]+I[9]+z[7]+z[9]>.01)this.periode()}
-      let li=0,re=0,h=x*I[0];
-      {const roh=this.lies(I[4]*R)*I[3],n=this.eL.length;let v=this.eo-Math.max(1,Math.round(this.ab*R));if(v<0)v+=n;this.tl+=(this.eL[v]-this.tl)*.28;this.tr+=(this.eR[v]-this.tr)*.28;const p=roh*.9+this.tr*I[5],q=roh*.55+this.tl*I[5];this.eL[this.eo]=p;this.eR[this.eo]=q;li+=p;re+=q;h+=(p+q)*.12;if(++this.eo===n)this.eo=0}
-      if(I[6]>.001){this.ph+=1/R;const a1=Math.sin(this.ph*T*.62),a2=Math.sin(this.ph*T*.47+1),d1=this.lies((.0165+.0019*a1)*R),d2=this.lies((.0275+.0024*a2)*R),d3=this.lies((.0385-.0024*a1)*R),d4=this.lies((.049-.0028*a2)*R),g=I[6]*.5;li+=(d1+d3*.6)*g;re+=(d2+d4*.6)*g;h+=(d1+d2)*g*.15}
-      if(I[7]>.001||I[9]>.001){const a1=this.stimme(this.v[0],I[8])*I[7],a2=this.stimme(this.v[1],I[10])*I[9];li+=a1*.85+a2*.4;re+=a1*.4+a2*.85;h+=(a1+a2)*.3}
-      if(I[11]>.001){this.ph+=1/R;const q=x*(Math.sin(this.ph*T*62)>0?1:-1),k=this.ka[this.ko];this.ka[this.ko]=q+k*.62;if(++this.ko===this.ka.length)this.ko=0;const v=(q*.4+k*.6)*I[11];li+=v;re+=v}
-      if(I[12]>.001){const v=this.siebe(this.mT,this.siebe(this.mP,Math.tanh(this.siebe(this.mH,x)*9)))*.16*I[12];li+=v;re+=v}
+      let li=0,re=0,h=x*this.gH;
+      {const roh=this.lies(I[4]*R)*this.gE,n=this.eL.length;let v=this.eo-Math.max(1,Math.round(this.ab*R));if(v<0)v+=n;this.tl+=(this.eL[v]-this.tl)*.28;this.tr+=(this.eR[v]-this.tr)*.28;const p=roh*.9+this.tr*I[5],q=roh*.55+this.tl*I[5];this.eL[this.eo]=p;this.eR[this.eo]=q;li+=p;re+=q;h+=(p+q)*.12;if(++this.eo===n)this.eo=0}
+      if(I[6]>.001){const a1=this.w1,a2=this.w2,d1=this.lies((.0165+.0019*a1)*R),d2=this.lies((.0275+.0024*a2)*R),d3=this.lies((.0385-.0024*a1)*R),d4=this.lies((.049-.0028*a2)*R),g=I[6]*.5;li+=(d1+d3*.6)*g;re+=(d2+d4*.6)*g;h+=(d1+d2)*g*.15}
+      if(I[7]>.001||I[9]>.001){const a1=this.stimme(this.v[0])*I[7],a2=this.stimme(this.v[1])*I[9];li+=a1*.85+a2*.4;re+=a1*.4+a2*.85;h+=(a1+a2)*.3}
+      if(I[11]>.001){this.br+=62/R;if(this.br>=1)this.br-=1;const q=this.br<.5?x:-x,k=this.ka[this.ko];this.ka[this.ko]=q+k*.62;if(++this.ko===this.ka.length)this.ko=0;const v=(q*.4+k*.6)*I[11];li+=v;re+=v}
+      if(I[12]>.001){const v=this.siebe(this.mT,this.siebe(this.mP,this.rund(this.siebe(this.mH,x)*9)))*.16*I[12];li+=v;re+=v}
       if(Math.abs(I[1]-this.nh)>.02){this.nh=I[1];for(let k=0;k<8;k++)this.zu[k]=10**(-3*this.LG[k]/this.nh)}
       let q=this.vl[this.vo];this.vl[this.vo]=h;if(++this.vo===this.vl.length)this.vo=0;for(let k=0;k<4;k++){const s=this.st[k],o=this.so[k],d=s[o],v=q-.62*d;s[o]=v;q=d+.62*v;this.so[k]=o+1===s.length?0:o+1}
       let S=0;const y=this.y,hk=.12+I[2]*.55;for(let k=0;k<8;k++){const L=this.lt[k];this.we[k]+=(.31+.09*k)/R;if(this.we[k]>1)this.we[k]-=1;const w=this.we[k],d=L.length-20+14*(w<.5?4*w-1:3-4*w);let p=this.lo[k]-d;if(p<0)p+=L.length;const p0=p|0,f=p-p0,v=L[p0]*(1-f)+L[p0+1===L.length?0:p0+1]*f;this.da[k]+=(v-this.da[k])*hk;y[k]=this.da[k]*this.zu[k];S+=y[k]}
       S*=.25;for(let k=0;k<8;k++){const L=this.lt[k];L[this.lo[k]]=y[k]-S+q*.35+1e-18;if(++this.lo[k]===L.length)this.lo[k]=0;const v=k&2?-y[k]:y[k];if(k&1)re+=v;else li+=v}
-      this.stumm+=((this.pr>0?0:1)-this.stumm)*auf;const g=I[13]*this.sicher*this.stumm;l[i]=Math.tanh(li*g);r[i]=Math.tanh(re*g);
+      this.stumm+=((this.pr>0?0:1)-this.stumm)*auf;const g=this.gG*this.sicher*this.stumm;l[i]=this.rund(li*g);r[i]=this.rund(re*g);
     }
     this.pegel=sp;
   }
@@ -10552,7 +10588,8 @@ function mikrofonStand(plan,T,o){
   const D=echoZeit(o.schlag||.6);let n=1;while(n*D<w+.03&&n<8)n++;z.abstand=D;z.echozeit=Math.max(.01,n*D-w);z.zurueck=.46;
   // Das Echo liest die Stimme von vorhin. Also öffnet es eine Echozeit nach dem Wort.
   for(const x of plan)if(x.fx==='echo'){const v=T-n*D+w,a=Math.max(x.t,x.bis-.9);if(v>=a-.02&&v<=x.bis+.06)z.echo=Math.max(z.echo,.35+.55*x.g)}
-  z.doppel=.75*Math.max(da('doppel'),da('chor'));const har=Math.max(da('harmonie'),da('chor'));
+  // Weitere Stimmen, die erst eine Silbe später kommen, passen nicht mehr zum Ton. Dann übernehmen das die Chorstimmen der Band.
+  const nah=w<.2;z.doppel=nah?.75*Math.max(da('doppel'),da('chor')):0;const har=nah?Math.max(da('harmonie'),da('chor')):0;
   if(har&&o.noten){let k=-1;for(let i=0;i<o.noten.length&&o.noten[i].t<=T+.03;i++)k=i;if(k>=0){const q=o.noten[k];z.s1=.35+.4*har;z.h1=klemme(o.unten[k]-q.m,-12,-2);if(da('chor')){z.s2=.25+.3*har;z.h2=klemme(o.oben[k]-q.m,2,9)}}}
   const tief=da('tief'),hoch=da('hoch');if(tief){z.s2=.4+.5*tief;z.h2=-12}if(hoch){z.s1=.4+.45*hoch;z.h1=12}
   z.roboter=da('roboter')*.8;z.megafon=Math.max(da('megafon'),da('telefon')*.7)*.8;return z;
@@ -10575,7 +10612,8 @@ const LiveStimme={
   /** Wie die Stimme herauskommt. Box: an oder aus. Sonst: kopf (Kopfhörer), laut (Lautsprecher) oder aus. */
   weg(){const g=D.geraet;return G?G.fxAn&&g.mikfx!==false?'box':'':g.mikfx||((S.profil.effekte||{}).kopfhoerer?'kopf':'')},
   gilt(){const e=S.profil.effekte||{};return e.an!==false&&(e.arten||{}).stimme!==false&&!!this.weg()},
-  laufzeit(){const m=D.geraet.mikmess;return m&&m.weg?m.weg:this.gemessen||.09},
+  /** Seit dem Soundcheck kann der Vorrat gewachsen sein, das zählt mit. */
+  laufzeit(){const m=D.geraet.mikmess;return m&&m.weg?Math.max(.03,m.weg+(m.hin&&this.gemessen?this.gemessen-m.hin:0)):this.gemessen||.09},
   gesamt(){const g=D.geraet,m=g.mikmess,l=g.mikfxlaut??1,max=m?Math.max(.1,m.hoechstens*2.2):1.6;return Math.min(max,2.2*l)},
   async start(){
     this.aus();const w=this.weg();if(!w||!Mikro.an)return false;this.letzte='';this.gemessen=0;
@@ -10585,12 +10623,12 @@ const LiveStimme={
       this.modul=c.audioWorklet.addModule(location.protocol==='file:'?'data:text/javascript,'+encodeURIComponent(code):URL.createObjectURL(new Blob([code],{type:'text/javascript'})))}
     try{await this.modul}catch(e){this.modul=null;console.warn('Effekte',e);return false}if(!Mikro.an||!Mikro.knoten||Mikro.knoten[0]!==quelle)return false;
     const v=c.createGain(),t=c.createGain(),k=new AudioWorkletNode(c,'effekt',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:1,channelCountMode:'explicit',processorOptions:{schwelle:D.geraet.schwelle*.8}});
-    v.gain.value=Math.min(8,Mikro.verst||1);t.gain.value=w==='kopf'?1.1:.8;quelle.connect(v);v.connect(t).connect(c.destination);v.connect(k).connect(c.destination);k.port.onmessage=e=>{this.stand=e.data;this.pruefe()};this.teile=[v,t,k];this.tor=k;this.gemessen=(c.baseLatency||.01)+(c.outputLatency||.02)+.01;this.laeuft=true;return true;
+    v.gain.value=Math.min(8,Mikro.verst||1);t.gain.value=D.geraet.mithoeren?1.1:0;quelle.connect(v);v.connect(t).connect(c.destination);v.connect(k).connect(c.destination);k.port.onmessage=e=>{this.stand=e.data;this.pruefe()};this.teile=[v,t,k];this.tor=k;this.gemessen=(c.baseLatency||.01)+(c.outputLatency||.02)+.04;this.laeuft=true;return true;
   },
-  blick(){let s;try{s=JSON.parse(G.fxStand()||'null')}catch(e){console.warn('Effektstand',e)}if(!s)return;this.stand=s;D.geraet.fxstand={weg:s.weg,rate:s.rate,polster:s.polster||0,verloren:s.verloren||0,pfiffe:s.pfiffe};if(!this.gemessen||Math.abs(s.weg-this.gemessen)>.02)this.gemessen=s.weg;this.pruefe()},
+  blick(){let s;try{s=JSON.parse(G.fxStand()||'null')}catch(e){console.warn('Effektstand',e)}if(!s)return;this.stand=s;D.geraet.fxstand={weg:s.weg,rate:s.rate,vorrat:s.vorrat||0,leer:s.leer||0,verloren:(s.verloren||0)+(s.weggelassen||0),last:s.last||0,spitze:s.spitze||0,pfiffe:s.pfiffe};if(!this.gemessen||Math.abs(s.weg-this.gemessen)>.02)this.gemessen=s.weg;this.pruefe()},
   pruefe(){const s=this.stand;if(s&&s.pfiffe>(this.pfiffe||0)&&this.laeuft)melde('Die Effekte haben sich aufgeschaukelt, ich habe sie leiser gestellt. Geh mit dem Mikrofon etwas vom Lautsprecher weg.');this.pfiffe=s?s.pfiffe:0},
   /** Von Hand gedrückte Effekte, am Pult oder am Handy. Sie enden von selbst, falls das Loslassen nie ankommt. */
-  drueck(fx,an,wer=''){if(!PULT.some(p=>p[0]===fx))return false;if(an)this.hand.set(fx,{bis:jetzt()+8,wer});else if(this.hand.has(fx))this.hand.get(fx).bis=jetzt()+.05;return this.laeuft},
+  drueck(fx,an,wer='',fest=false){if(!PULT.some(p=>p[0]===fx))return false;if(an)this.hand.set(fx,{bis:fest?1e12:jetzt()+8,wer});else if(this.hand.has(fx))this.hand.get(fx).bis=jetzt()+.05;return this.laeuft},
   setze(z){
     if(!this.laeuft)return;const t=jetzt();for(const [fx,x] of this.hand){if(x.bis<t){this.hand.delete(fx);continue}
       if(fx==='echo'){z.echo=.8;z.zurueck=.6}else if(fx==='halle'){z.hall=.9;z.nachhall=2.6}else if(fx==='kirche'){z.hall=1;z.nachhall=5;z.hell=.3}else if(fx==='chor'){z.doppel=.8;z.s1=.65;z.h1=-5;z.s2=.55;z.h2=4}else if(fx==='tief'){z.s2=.95;z.h2=-12}else if(fx==='hoch'){z.s1=.9;z.h1=12}else if(fx==='roboter')z.roboter=1;else if(fx==='megafon')z.megafon=1;else if(fx==='trocken'){z.hall=z.echo=z.doppel=z.s1=z.s2=0;z.zurueck=0}}
@@ -10608,17 +10646,24 @@ function mikrofonStimmen(a){
 }
 /* ---- Pult: Effekte von Hand ---- */
 const PULT=[['echo','Echo'],['halle','Halle'],['kirche','Kirche'],['chor','Chor'],['tief','Tiefe Stimme'],['hoch','Mausestimme'],['roboter','Roboter'],['megafon','Megafon'],['trocken','Ohne alles']];
+/** Kurz angetippt bleibt der Effekt an, bis man noch einmal tippt. Festgehalten klingt er nur so lange. Vorlesen und Tastatur lösen nur „click“ aus, dann schaltet er um. */
+function pultknopf(b,stell){
+  let fest=false,ab=0;const an=(v,f=false)=>{stell(v,f);b.setAttribute('aria-pressed',String(v))};
+  b.onpointerdown=e=>{try{b.setPointerCapture(e.pointerId)}catch(x){console.warn('Finger',x)}ab=jetzt();an(true)};
+  b.onpointerup=()=>{if(!ab)return;fest=jetzt()-ab<.35&&!fest;ab=0;an(fest,fest)};b.onpointercancel=()=>{ab=0;fest=false;an(false)};
+  b.onclick=e=>{if(e.detail)return;fest=!fest;an(fest,fest)};return b;
+}
 SEITEN.pult=()=>{
   const st=el('p.gross',{role:'status'},'Mikrofon geht an'),g=D.geraet,balken=el('i'),wahl=el('div');let ende=false,bild=0,ohr=null,h=null,auto=g.pultauto!==false,klang=g.pultklang||'halle';
   const neuOhr=()=>{ohr=new LiveOhr(klang,(S.profil.effekte||{}).staerke??.55)};neuOhr();
-  const tasten=el('div.pult',PULT.map(([fx,n])=>{const b=el('button.knopf',{type:'button','aria-pressed':'false'},n),an=v=>{LiveStimme.drueck(fx,v);b.setAttribute('aria-pressed',String(v))};b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);an(true)};b.onpointerup=b.onpointercancel=()=>an(false);b.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();an(true)}};b.onkeyup=e=>{if(e.key===' '||e.key==='Enter')an(false)};b.onblur=()=>an(false);return b}));
+  const tasten=el('div.pult',PULT.map(([fx,n])=>pultknopf(el('button.knopf',{type:'button','aria-pressed':'false'},n),(v,fest)=>LiveStimme.drueck(fx,v,'',fest))));
   const eigene=EigenKlang.liste(),klaenge=el('div.eng',el('h3','Eigene Geräusche'),eigene.length?el('div.pult',eigene.map(x=>knopf(x.name,()=>EigenKlang.spiele('eigen_'+x.id)))):null,el('div',knopf(eigene.length?'Verwalten':'Eigene Geräusche aufnehmen',()=>gehe('klaenge'))));
   const malWahl=()=>wahl.replaceChildren(auswahl([['','Trocken'],['raum','Zimmer'],['halle','Halle'],['kirche','Kirche']],klang,w=>{klang=g.pultklang=w;sichere();neuOhr()}));malWahl();
   setTimeout(async()=>{
     if(ende)return;raeumeAuf=()=>{ende=true;cancelAnimationFrame(bild);Mikro.hoerer.delete(h);Mikro.stop();LiveStimme.hand.clear()};
     if(!LiveStimme.weg()){st.textContent=G?'Schalte zuerst „Effekte auf dem Mikrofon“ ein.':'Stell unten ein, womit du dich hörst.';return}
     try{await Klang.wecke();await Mikro.start();if(ende){Mikro.stop();return}if(!await LiveStimme.start())throw new Error('Dieses Gerät gibt die Effekte nicht schnell genug aus.')}catch(e){if(!ende)st.textContent=e.message;return}
-    if(ende)return;st.textContent='Sing los. Halt einen Knopf, solange der Effekt klingen soll.';h=f=>ohr.nimm(f);Mikro.hoerer.add(h);
+    if(ende)return;st.textContent='Sing los. Tipp auf einen Effekt, dann bleibt er an. Noch einmal tippen schaltet ihn aus. Festhalten geht auch.';h=f=>ohr.nimm(f);Mikro.hoerer.add(h);
     (function mal(){if(ende)return;const t=jetzt();LiveStimme.folge(auto?ohr.jetzt():ohr.jetzt().slice(0,RAEUME[klang]?1:0),t-D.geraet.verzug/1000,{schlag:.5});balken.style.transform=`scaleX(${klemme(((LiveStimme.stand||{}).pegel||0)*2.5,0,1)})`;bild=requestAnimationFrame(mal)})();
   });
   return el('div.stapel',kopfzeile('Mikrofon mit Effekten',zurueckKnopf('Party','party')),st,el('div.pegel',{'aria-hidden':'true'},balken),tasten,
@@ -10629,9 +10674,11 @@ SEITEN.pult=()=>{
 function mikrofonBlock(neu=()=>{}){
   const g=D.geraet,m=g.mikmess;if(G&&!G.fxAn)return null;
   return el('div.eng',el('h3','Effekte auf dem Mikrofon'),G?auswahl([[true,'An'],[false,'Aus']],g.mikfx!==false,w=>{g.mikfx=w;sichere();neu()}):auswahl([['','Aus'],['kopf','Mit Kopfhörern'],['laut','Über Lautsprecher']],LiveStimme.weg(),w=>{g.mikfx=w;const e=S.profil.effekte;if(e)delete e.kopfhoerer;sichere();neu()}),
+    !G&&LiveStimme.weg()&&el('label.haken',el('input',{type:'checkbox',checked:!!g.mithoeren,onchange:e=>{g.mithoeren=e.target.checked;sichere()}}),'Auch meine eigene Stimme mithören'),
+    !G&&LiveStimme.weg()&&el('p.klein.leise','Aus ist meistens besser. Im Browser kommt die Stimme fast immer verspätet zurück und klingt dann wie ein Echo.'),
     LiveStimme.weg()&&schieber('Lautstärke der Effekte',g.mikfxlaut??1,.2,2,.1,prozent,v=>{g.mikfxlaut=v;sichere()}),
     LiveStimme.weg()==='box'&&el('div.zeile',knopf(m?'Soundcheck wiederholen':'Soundcheck machen',()=>gehe('soundcheck')),el('span.leise.klein',m?`Zuletzt am ${schoenesDatum(m.d)}: ${Math.round(m.weg*1000)} Millisekunden Laufzeit`:'Dauert zehn Sekunden und verhindert Pfeifen.')),
-    el('p.klein.leise',G?'Deine Stimme kommt wie immer aus der Box. Stimmwerk mischt an passenden Stellen Hall, Echo und weitere Stimmen dazu, bei jedem Mikrofon und auch bei KaraFun.':'Kopfhörer mit Kabel klingen am besten, Bluetooth kommt zu spät. Über Lautsprecher halt Abstand, sonst pfeift es.'));
+    el('p.klein.leise',G?'Deine Stimme kommt wie immer aus der Box. Stimmwerk mischt an passenden Stellen Hall, Echo und weitere Stimmen dazu, bei jedem Mikrofon und auch bei KaraFun.':'Du hörst Hall und Echo zu deiner Stimme dazu. Kopfhörer mit Kabel klingen am besten, mit Bluetooth kommt alles später. Über Lautsprecher halt Abstand, sonst pfeift es.'));
 }
 /* ---- Soundcheck: Laufzeit und Reserve messen ---- */
 SEITEN.soundcheck=()=>{
@@ -10640,10 +10687,10 @@ SEITEN.soundcheck=()=>{
     los.disabled=true;erg.replaceChildren();raeumeAuf=()=>{ende=true;Mikro.stop()};
     try{
       await Klang.wecke();await Mikro.start();if(ende)return;if(!G||!G.fxAn(Mikro.verst||1,D.geraet.schwelle*.8))throw new Error('Diese Box gibt keinen zweiten Ton aus. Die Effekte gibt es dann nur in der Aufnahme.');
-      st.textContent='Bitte still sein, gleich kommt ein kurzer Ton.';const mess=[];
-      for(let i=0;i<3&&!ende;i++){await warte(i?.3:1);G.fxMessen();let r=null;for(let k=0;k<50&&!r&&!ende;k++){await warte(.1);const s=JSON.parse(G.fxStand()||'null');r=s&&s.messung}if(r&&r.guete>=8)mess.push(r)}
+      st.textContent='Bitte still sein, gleich kommt ein kurzer Ton.';const mess=[];let hin=0;
+      for(let i=0;i<3&&!ende;i++){await warte(i?.3:1);G.fxMessen();let r=null;for(let k=0;k<50&&!r&&!ende;k++){await warte(.1);const s=JSON.parse(G.fxStand()||'null');r=s&&s.messung;if(r)hin=s.weg}if(r&&r.guete>=8)mess.push(r)}
       if(ende)return;if(mess.length<2)throw new Error('Ich habe den Ton nicht deutlich gehört. Dreh die Box etwas lauter oder halt das Mikrofon näher und versuch es noch einmal.');
-      mess.sort((a,b)=>a.weg-b.weg);const q=mess[mess.length>>1],m=D.geraet.mikmess={weg:q.weg,hoechstens:Math.min(...mess.map(x=>x.hoechstens)),schleife:Math.max(...mess.map(x=>x.schleife)),d:heute()};sichere();st.textContent='Fertig.';Klang.signal('gut');
+      mess.sort((a,b)=>a.weg-b.weg);const q=mess[mess.length>>1],m=D.geraet.mikmess={weg:q.weg,hin,hoechstens:Math.min(...mess.map(x=>x.hoechstens)),schleife:Math.max(...mess.map(x=>x.schleife)),d:heute()};sichere();st.textContent='Fertig.';Klang.signal('gut');
       const ms=Math.round(m.weg*1000);erg.replaceChildren(el('section.eng',el('h2',ms<130?'Die Effekte kommen ohne merkliche Verzögerung':'Die Box braucht etwas, bis der Ton herauskommt'),el('p',ms<130?`${ms} Millisekunden. Hall und zweite Stimme klingen wie aus einem Guss.`:`${ms} Millisekunden. Stimmwerk rechnet das ein: Echos kommen trotzdem im Takt, und beim Hall nimmt es große Räume.`),
         el('p',m.hoechstens>=.7?'Bis zum Pfeifen ist viel Luft.':m.hoechstens>=.3?'Das Mikrofon hört die Lautsprecher deutlich mit. Ich halte die Effekte etwas leiser.':'Das Mikrofon hört fast nur die Lautsprecher. Ich halte die Effekte leise. Geh weiter weg oder dreh das Mikrofon von der Box weg, dann geht mehr.'),el('div',knopf('Ausprobieren',()=>gehe('pult'),'.haupt'))));
     }catch(e){if(!ende)st.textContent=e.message}
