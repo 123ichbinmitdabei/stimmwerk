@@ -1,5 +1,5 @@
 /* Hält Stimmwerk auf dem Handy auch ohne Internet bereit. Die Seite wird bei Netz erneuert, Beilagen ändern sich nie und kommen nach dem ersten Mal vom Gerät. */
-const SEITE='stimmwerk-seite-8.2.1',BEILAGEN='stimmwerk-beilagen-2',HOEREN='stimmwerk-hoeren-1',GETEILT='stimmwerk-geteilt',GRUND=['./','manifest.webmanifest','symbol-180.png','symbol-192.png','beilagen/noten/index.json'];
+const SEITE='stimmwerk-seite-8.3.0',BEILAGEN='stimmwerk-beilagen-2',HOEREN='stimmwerk-hoeren-1',GETEILT='stimmwerk-geteilt',GRUND=['./','manifest.webmanifest','symbol-180.png','symbol-192.png','beilagen/noten/index.json'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(SEITE).then(c=>c.addAll(GRUND)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(l=>Promise.all(l.filter(n=>n.startsWith('stimmwerk-')&&![SEITE,BEILAGEN,HOEREN,GETEILT].includes(n)).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 /** Merkt sich eine Antwort nebenher. Ist der Speicher voll, geht es trotzdem weiter, nur eben ohne Vorrat. */
