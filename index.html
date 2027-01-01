@@ -337,13 +337,20 @@ document.addEventListener('visibilitychange',()=>{if(wachSoll)wachbleiben(true)}
 
 /* ---------- Bremse: weniger zeichnen, wenn das Gerät nicht nachkommt ----------
    Ton geht vor Bild. Stufe 0 zeichnet jedes Bild, 1 höchstens 33 in der Sekunde, 2 höchstens 20 und kleinere Bühnenbilder, 3 höchstens 14 und keine Bühnenbilder.
-   Die Stufe steigt von selbst, wenn es ruckelt, und bleibt auch beim nächsten Lied. In den Einstellungen lässt sie sich festlegen. */
+   Die Stufe steigt von selbst, wenn es ruckelt, und bleibt auch beim nächsten Lied. Lief ein Lied ganz flüssig, versucht das nächste eine Stufe weniger. Misslingt das, wartet der nächste Versuch fünf Lieder oder eine neue Fassung ab. In den Einstellungen lässt sie sich festlegen. */
 const Bremse={
   stufe:0,zuletzt:0,alt:0,zahl:0,schlecht:0,lang:0,
-  beginn(){const g=D.geraet;this.stufe=g.bilder==='alle'?0:g.bilder==='ruhig'?3:g.bremse??(G?1:0);this.zuletzt=this.alt=0;this.zahl=this.schlecht=this.lang=0},
+  /** Zieht Bilanz über das letzte Lied. */
+  bilanz(){
+    const g=D.geraet,s=this.summe||0,q=this.arg/s;this.summe=this.arg=0;if(g.bilder||!(g.bremse>0)||s<25)return;
+    if(g.bremsef!==FASSUNG){g.bremsef=FASSUNG;g.bremsezu=0}
+    if(this.probe&&g.bremse>this.probe-1){g.bremsezu=5;this.probe=0;return}this.probe=0;
+    if(g.bremsezu>0){g.bremsezu--;return}if(q<.05){this.probe=g.bremse;g.bremse--}
+  },
+  beginn(){const g=D.geraet;this.bilanz();this.stufe=g.bilder==='alle'?0:g.bilder==='ruhig'?3:g.bremse??(G?1:0);this.zuletzt=this.alt=0;this.zahl=this.schlecht=this.lang=0},
   /** Bei jedem Bild fragen. false: dieses Bild auslassen. */
   dran(t){
-    const d=this.alt?t-this.alt:9;this.alt=t;if(d<2){this.zahl+=d;if(d>.045)this.schlecht+=d;if(d>this.lang)this.lang=d}
+    const d=this.alt?t-this.alt:9;this.alt=t;if(d<2){this.zahl+=d;this.summe=(this.summe||0)+d;if(d>.045){this.schlecht+=d;this.arg=(this.arg||0)+d}if(d>this.lang)this.lang=d}
     if(this.zahl>4){const q=this.schlecht/this.zahl;this.zahl=this.schlecht=0;if(q>.2&&this.stufe<3&&!D.geraet.bilder){this.stufe++;D.geraet.bremse=this.stufe;sichere()}}
     const abstand=[0,.028,.047,.068][this.stufe];if(t-this.zuletzt<abstand)return false;this.zuletzt=t;return true;
   }
@@ -681,7 +688,9 @@ class Ohrwerk{
   constructor(o){Object.assign(this,o);this.L=256;this.MR=16000;this.musik=[];this.von=0;this.auf({rate:48000,teiler:2})}
   auf(m){this.nr=m.nr;this.teiler=m.teiler;this.rate=m.rate/m.teiler;this.zaehler=0;this.ein=0;this.puffer=new Float32Array(0);this.folger=new Tonfolger(this.rate);this.filter=null;this.fifo=new Float32Array(0);this.halb=null;this.fx=null;this.fxbis=-1e9;this.fxweg=null}
   /** Ein Stück Musik, einspurig mit 32 kHz. Für den Filter genügt die Hälfte. Was neun Sekunden zurückliegt, wird vergessen. */
-  musikTeil(m){if(m.neu){this.merk=null;this.rast=false;this.musik=[];this.mh=new Halbierer();this.von=0;this.los=null;this.beende()}this.musik.push(this.mh.nimm(m.x))}
+  musikTeil(m){if(m.neu){this.merk=null;this.rast=false;this.musik=[];this.mh=new Halbierer();this.von=0;this.los=null;this.beende();this.waerme()}this.musik.push(this.mh.nimm(m.x))}
+  /** Einmal vorab rechnen, solange noch niemand singt. Der erste Lauf dauert fünfmal so lang wie jeder weitere und käme sonst mitten im Lied. */
+  waerme(){if(this.fft)return;const F=this.fft=reellFourier(1<<15),z=new Float32Array(1<<15);for(let i=0;i<3;i++){z[i]=1;F.los(z)}const f=new Musikfilter(10,4,.999,this.L),x=new Float32Array(this.L);for(let i=0;i<60;i++){for(let j=0;j<x.length;j++)x[j]=Math.sin(j*i)*.1;f.block(x,x)}}
   beginn(m){
     if(this.nurfx)this.beende();
     // Hat die Band gewartet, rückt die Musik nur auf der Uhr weiter. Was der Filter über den Raum weiß, bleibt.
@@ -693,7 +702,7 @@ class Ohrwerk{
   beginneFilter(ab,...a){this.filter=new Musikfilter(...a,this.L);this.D=this.rate>=20000?2:1;this.anfang=ab;this.fertig=0;this.fifo=new Float32Array(0);this.warte=new Float32Array(0);this.leer=true;this.hin=new Halbierer();this.zur=[0,1,2].map(()=>new Verdoppler());this.hg=[]}
   musikAus(){this.los=null;this.musik=[];this.von=0;this.beende();this.merk=null;this.rast=false}
   /** Der Kern kommt nicht nach: kurz ohne Filter weiter, bis er aufgeholt hat. Was der Filter über den Raum weiß, bleibt. */
-  pause({an}){if(an&&this.filter&&!this.nurfx){this.merk=this.filter;this.beende()}this.rast=an}
+  pause({an}){if(an&&this.filter&&!this.nurfx){this.merk={f:this.filter,fest:this.fest,soll:this.soll};this.beende()}this.rast=an}
   /** Musik zu den Mikrofonwerten ab n, L Werte mit der Rate des Filters. */
   bezug(n,L){
     const x=new Float32Array(L),q=this.MR/this.rate*this.D,p0=(n/this.rate+this.fest)*this.MR;let k=0,a=this.von,t=null;
@@ -735,7 +744,7 @@ class Ohrwerk{
     const n=x.length;
     this.zaehler+=m.weg;this.ein+=m.weg;const ab=this.ein;this.ein+=n;let y=x,z=x;
     // Erst wenn die Uhr des Mikrofons bekannt ist und die Musik gleich ankommt. Danach zählen nur noch Werte, beide Uhren gehen gleich.
-    if(this.los&&!this.filter&&!this.rast&&m.versatz!=null&&this.ein/this.rate+m.versatz>this.los.t+this.los.verzug-.1){this.fest=m.versatz-this.los.verzug+this.marge-this.los.t;this.beginneFilter(ab,10,4,.999);if(this.merk){this.filter.e0.set(this.merk.e0);this.filter.d0.set(this.merk.d0);this.merk=null}this.probe={x:[],n:0,ab};this.gefunden=undefined}
+    if(this.los&&!this.filter&&!this.rast&&m.versatz!=null&&this.ein/this.rate+m.versatz>this.los.t+this.los.verzug-.1){this.fest=m.versatz-this.los.verzug+this.marge-this.los.t;this.beginneFilter(ab,10,4,.999);this.probe={x:[],n:0,ab};if(this.merk){const k=this.merk;this.merk=null;this.filter=k.f;this.fest=k.fest;this.soll=k.soll;this.probe.spaeter=this.gefunden!==undefined}else this.gefunden=undefined}
     // Bei KaraFun und am Pult kennt niemand die Musik, die eigenen Effekte aber schon. Dann lernt der Filter nur sie.
     if(!this.los&&!this.filter&&this.fxbis>this.ein-this.rate*.5){this.beginneFilter(ab,1,4,.999);this.nurfx=true;this.probe=null;this.naechste=Infinity}
     if(this.filter){
@@ -778,7 +787,7 @@ const Ohr={
   /** Kommt der Kern nicht nach, setzt der Filter aus, bis er aufgeholt hat, höchstens dreimal je Lied. Lieber etwas ungenauer als eine Anzeige, die hinterherhinkt. */
   nachhinken:0,
   pruefe(uhr,r){
-    const t=jetzt(),d=t-uhr;this.nachhinken+=(Math.min(d,3)-this.nachhinken)*.02;this.hoechst=Math.max(this.hoechst||0,d);if(r&&r.sek){this.zeit=(this.zeit||0)+r.zeit/1000;this.sek=(this.sek||0)+r.sek}
+    const t=jetzt(),d=t-uhr;if(uhr<(this.ab||0))return;this.nachhinken+=(Math.min(d,3)-this.nachhinken)*.02;this.hoechst=Math.max(this.hoechst||0,d);if(r&&r.sek){this.zeit=(this.zeit||0)+r.zeit/1000;this.sek=(this.sek||0)+r.sek}
     if(!this.zuviel&&this.nachhinken>.45){this.zuviel=true;this.seit=t;this.pausen=(this.pausen||0)+1;this.fehler=`Filter ${this.pausen} Mal ausgesetzt, der Kern kam nicht nach`;this.schick({art:'pause',an:true})}
     else if(this.zuviel&&this.pausen<3&&this.nachhinken<.12&&t-this.seit>3){this.zuviel=false;this.schick({art:'pause',an:false})}
   },
@@ -790,7 +799,8 @@ const Ohr={
   /** Zu welchem Mikrofon dieses Ohr gehört. */
   mik:Mikro,
   verzug(){return verzugMs()},
-  los(t){this.angenommen=this.verzug();this.schick({art:'beginn',t,verzug:this.angenommen/1000})},
+  // Was sich beim Vorbereiten angestaut hat, zählt nicht. Erst mit der Musik kommt es auf Schnelligkeit an.
+  los(t){this.ab=Math.max(jetzt(),t);this.nachhinken=this.hoechst=0;this.angenommen=this.verzug();this.schick({art:'beginn',t,verzug:this.angenommen/1000})},
   merkeVerzug(ms){D.geraet[Mikro.vomHandy||Mikro.warHandy?'verzughandy':G?'verzugspur':'verzug']=ms;D.geraet.verzugselbst=1},
   /** Nach dem Lied: Was das Vorspiel über die Verzögerung verraten hat, gilt ab dem nächsten. */
   aus(){
@@ -1154,7 +1164,9 @@ const Musikspur={
       // Eine halbe Minute Vorsprung genügt. Dazwischen bleibt Luft für Mikrofon und Bild.
       while(nr===this.nr&&this.von+this.k*this.LANG-(jetzt()-this.t0)>(this.still?10:30))await warte(.5);
       // Mit Kopfhörern kommt keine Musik ins Mikrofon. Dann lohnt die Mühe nicht.
-      if(this.still&&Ohr.gefunden===null&&this.k>1){this.aus();return}await this.stueck(nr);await warte(.12)}if(nr===this.nr&&!this.still)G.musikZu()}catch(e){console.error(e)}})()},
+      if(this.still&&Ohr.gefunden===null&&this.k>1){this.aus();return}const ab=jetzt();await this.stueck(nr);
+      // Ist genug Vorsprung da, bekommt das Mikrofon die Hälfte der Zeit. Gerade am Anfang lernt der Filter den Raum.
+      await warte(this.von+this.k*this.LANG-(jetzt()-this.t0)>12?klemme(jetzt()-ab,.12,3):.12)}if(nr===this.nr&&!this.still)G.musikZu()}catch(e){console.error(e)}})()},
   nachklang:2,
   /** Lässt alles, was in diesem Stück beginnt, in einen Speicher spielen. */
   async stueck(nr){
@@ -1205,7 +1217,7 @@ async function bandStart(l){
 class Mischwerk{
   constructor(R){this.R=R;this.klaenge=new Map();this.neu({nr:0,laut:1})}
   neu(m){
-    this.nr=m.nr;this.laut=m.laut;this.l=[];this.warte=[];this.pegel=0;this.comp=1;
+    for(const [n,k] of this.klaenge)if(k.einmal)this.klaenge.delete(n);this.nr=m.nr;this.laut=m.laut;this.l=[];this.warte=[];this.pegel=0;this.comp=1;
     // Raumklang aus sechs Schleifen verschiedener Länge, die Höhen verklingen zuerst.
     const R=this.R;this.raum=[.0311,.0367,.0419,.0461,.0507,.0563].map((t,i)=>({b:new Float32Array(Math.round(t*R)),i:0,g:10**(-3*t/1.45),t:0,s:i%2?1:-1}));this.all=[.0113,.0047].map(t=>({b:new Float32Array(Math.round(t*R)),i:0}));this.hallrest=0;
   }
@@ -1279,7 +1291,7 @@ const Mischer={
   },
   ende(t){this.fehler=t;if(this.werk)this.werk.terminate();this.werk=false;this.da_.clear();for(const f of this.schlange.splice(0))f(null)},
   schick(m,t){this.werk.postMessage(m,t||[])},
-  neu(nr){this.schick({art:'neu',nr,laut:D.geraet.lautstaerke*(D.geraet.begleitlaut??.8)*1.9})},
+  neu(nr){for(const n of [...this.da_])if(n.startsWith('schicht'))this.vergiss(n);this.schick({art:'neu',nr,laut:D.geraet.lautstaerke*(D.geraet.begleitlaut??.8)*1.9})},
   /** Ein Klang mit Namen geht nur einmal hinüber. k: [Mitte] oder [links, rechts]. */
   klang(name,k,rate,einmal){
     if(this.da_.has(name))return;let x,y=null;if(k.length>1){const n=k[0].length;x=new Float32Array(n+1);y=new Float32Array(n+1);for(let i=0;i<n;i++){x[i]=(k[0][i]+k[1][i])/2;y[i]=(k[0][i]-k[1][i])/2}}else{x=new Float32Array(k[0].length+1);x.set(k[0])}
@@ -1749,7 +1761,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='8.3.0';
+const FASSUNG='8.3.1';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -11511,11 +11523,19 @@ OBER.handymik='party';
 const Verlauf={
   /** Anteil richtiger Töne, dort wo ein Ton gehalten wird. null, wenn das Lied keine Noten hat. */
   richtig(lauf){let n=0,g=0;for(const r of lauf.rahmen){const z=lauf.stelle?lauf.stelle(r):r.z,x=lauf.zielBei(z);if(!x||x.art==='f'||z<x.t+.12||z>x.t+x.d-.12)continue;n++;if(r.m!==null&&Math.abs(((r.m-x.m)%12+18)%12-6)<.8)g++}return n>40?Math.round(100*g/n):null},
+  /** Lag es an der Uhr, an der Tonlage oder an den Tönen selbst? Dieselbe Zählung, einmal früher, später, höher und tiefer. {da, zeit, zeitq, um, umq} */
+  genau(lauf){
+    const A=lauf.rahmen,F=Math.max(1,Math.floor(A.length/700)),R=[];for(let i=0;i<A.length;i+=F)R.push([lauf.stelle?lauf.stelle(A[i]):A[i].z,A[i].m]);
+    const je=v=>{const t=new Array(12).fill(0);let n=0,da=0;for(const [z0,m] of R){const z=z0-v,x=lauf.zielBei(z);if(!x||x.art==='f'||z<x.t+.12||z>x.t+x.d-.12)continue;n++;if(m===null)continue;da++;const d=((m-x.m)%12+12)%12;for(let k=0;k<12;k++){const e=Math.abs(d-k);if(e<.8||e>11.2)t[k]++}}return n>40?{t:t.map(g=>g/n),da:da/n}:null};
+    const null_=je(0);if(!null_||!null_.da)return null;const zeiten=[...Array(17)].map((_,i)=>[(i-8)/20,je((i-8)/20)]).filter(x=>x[1]),beste=k=>{const q=Math.max(...zeiten.map(x=>x[1].t[k])),l=zeiten.filter(x=>x[1].t[k]>q-.015).map(x=>x[0]);return q>null_.t[k]+.03?[q,mittel(l)]:[null_.t[k],0]};
+    const [zq,zeit]=beste(0);let um=0,uq=zq;for(let k=1;k<12;k++){const q=beste(k)[0];if(q>uq+.06){uq=q;um=k>6?k-12:k}}
+    return {da:Math.round(null_.da*100),zeit:Math.round(zeit*1000),zeitq:Math.round(zq*100),um,umq:Math.round(uq*100)};
+  },
   nimm(lauf,sekunden){
-    if(!G||!lauf||!(sekunden>15))return;const g=D.geraet,z=g.zuletzt||{},s=z.spur&&g.spurstand||null,x={um:new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),d:heute(),sek:Math.round(sekunden),bild:z.lang,stufe:z.bremse,richtig:this.richtig(lauf),mik:Mikro.warHandy?'Handy':''};
+    if(!G||!lauf||!(sekunden>15))return;const g=D.geraet,z=g.zuletzt||{},s=z.spur&&g.spurstand||null,x={um:new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),d:heute(),sek:Math.round(sekunden),bild:z.lang,stufe:z.bremse,richtig:this.richtig(lauf),mik:Mikro.warHandy?'Handy':'',genau:this.genau(lauf)};
     if(s)Object.assign(x,{leer:s.leer,fehlt:s.fehlt,filter:s.filter,ms:s.gefunden,rech:s.rechnen,ohr:s.ohr,hinter:s.hinter,pausen:s.pausen});else x.ton=z.ton;const l=g.verlauf=g.verlauf||[];l.push(x);while(l.length>10)l.shift();sichere();
   },
-  text(){return (D.geraet.verlauf||[]).map(x=>`  ${x.d} ${x.um}, ${x.sek} s: ${x.leer!=null?`Musik ${x.leer} Mal leer, ${x.fehlt} ms gefehlt, Filter ${x.filter??'?'} dB${x.ms!=null?`, ${x.ms} ms daneben`:''}${x.rech!=null?`, Rechnen ${Math.round(x.rech*100)} % und ${x.ohr==null?'?':Math.round(x.ohr*100)} %, ${x.hinter} ms hinterher${x.pausen?`, Filter ${x.pausen} Mal ausgesetzt`:''}`:''}`:`Musik live, ${x.ton??'?'} Aussetzer`}, Bild höchstens ${x.bild} ms, Stufe ${x.stufe}, ${x.richtig==null?'keine Noten':x.richtig+' % richtige Töne'}${x.mik?', ins Handy':''}`)}
+  text(){return (D.geraet.verlauf||[]).map(x=>`  ${x.d} ${x.um}, ${x.sek} s: ${x.leer!=null?`Musik ${x.leer} Mal leer, ${x.fehlt} ms gefehlt, Filter ${x.filter??'?'} dB${x.ms!=null?`, ${x.ms} ms daneben`:''}${x.rech!=null?`, Rechnen ${Math.round(x.rech*100)} % und ${x.ohr==null?'?':Math.round(x.ohr*100)} %, ${x.hinter} ms hinterher${x.pausen?`, Filter ${x.pausen} Mal ausgesetzt`:''}`:''}`:`Musik live, ${x.ton??'?'} Aussetzer`}, Bild höchstens ${x.bild} ms, Stufe ${x.stufe}, ${x.richtig==null?'keine Noten':x.richtig+' % richtige Töne'}${x.genau?`, gehört ${x.genau.da} %${x.genau.zeit&&x.genau.zeitq>=30?`, ${Math.abs(x.genau.zeit)} ms ${x.genau.zeit>0?'zu spät':'zu früh'}, sonst wären es ${x.genau.zeitq} %`:''}${x.genau.um?`, ${Math.abs(x.genau.um)} Halbtöne ${x.genau.um>0?'höher':'tiefer'} gesungen, dort wären es ${x.genau.umq} %`:''}`:''}${x.mik?', ins Handy':''}`)}
 };
 const Probelauf={
   STILL:15,SINGEN:8,EFFEKT:7,

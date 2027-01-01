@@ -1,46 +1,50 @@
 {
- "code": 27,
- "name": "8.3.0",
+ "code": 28,
+ "name": "8.3.1",
  "text": [
   "Die Musik braucht viel weniger Rechenkraft und soll nicht mehr stocken.",
-  "Die Töne werden schneller erkannt."
+  "Läuft alles flüssig, kommen die Bühnenbilder von selbst zurück."
  ],
  "von": {
+  "27": {
+   "datei": "27-28.neu",
+   "groesse": 2272464
+  },
   "26": {
-   "datei": "26-27.neu",
-   "groesse": 2271342
+   "datei": "26-28.neu",
+   "groesse": 2272463
   },
   "25": {
-   "datei": "25-27.neu",
-   "groesse": 2271343
+   "datei": "25-28.neu",
+   "groesse": 2272463
   },
   "24": {
-   "datei": "24-27.neu",
-   "groesse": 2271345
+   "datei": "24-28.neu",
+   "groesse": 2272466
   },
   "23": {
-   "datei": "23-27.neu",
-   "groesse": 2271344
+   "datei": "23-28.neu",
+   "groesse": 2272461
   },
   "22": {
-   "datei": "22-27.neu",
-   "groesse": 2344528
+   "datei": "22-28.neu",
+   "groesse": 2345800
   },
   "21": {
-   "datei": "21-27.neu",
-   "groesse": 2353572
+   "datei": "21-28.neu",
+   "groesse": 2354689
   },
   "20": {
-   "datei": "20-27.neu",
-   "groesse": 2353571
+   "datei": "20-28.neu",
+   "groesse": 2354688
   },
   "19": {
-   "datei": "19-27.neu",
-   "groesse": 2353540
+   "datei": "19-28.neu",
+   "groesse": 2354661
   },
   "18": {
-   "datei": "18-27.neu",
-   "groesse": 2353540
+   "datei": "18-28.neu",
+   "groesse": 2354659
   }
  }
 }
