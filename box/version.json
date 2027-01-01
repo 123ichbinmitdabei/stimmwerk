@@ -1,35 +1,34 @@
 {
- "code": 24,
- "name": "8.1.0",
+ "code": 25,
+ "name": "8.2.0",
  "text": [
-  "Deine Sprünge: zeigt, welche Tonabstände dir schwerfallen, und übt genau die.",
-  "Improvisieren: Die Band spielt, du erfindest die Melodie.",
-  "Drei neue Übungen über einem Dauerton."
+  "Alle zusammen: bis zu fünf singen zugleich, auch mehrstimmig.",
+  "Der Liedtext läuft auf dem Handy mit, in das du singst."
  ],
  "von": {
+  "24": {
+   "datei": "24-25.neu",
+   "groesse": 2263350
+  },
   "23": {
-   "datei": "23-24.neu",
-   "groesse": 2259390
+   "datei": "23-25.neu",
+   "groesse": 2263351
   },
   "22": {
-   "datei": "22-24.neu",
-   "groesse": 2332514
+   "datei": "22-25.neu",
+   "groesse": 2336206
   },
   "21": {
-   "datei": "21-24.neu",
-   "groesse": 2341493
+   "datei": "21-25.neu",
+   "groesse": 2345560
   },
   "20": {
-   "datei": "20-24.neu",
-   "groesse": 2341493
+   "datei": "20-25.neu",
+   "groesse": 2345560
   },
   "19": {
-   "datei": "19-24.neu",
-   "groesse": 2341465
-  },
-  "18": {
-   "datei": "18-24.neu",
-   "groesse": 2341464
+   "datei": "19-25.neu",
+   "groesse": 2345518
   }
  }
 }

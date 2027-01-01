@@ -173,6 +173,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 
 .probewort{font-size:clamp(34px,5.6vw,68px);line-height:1.1}.probewort+.gross{font-size:clamp(20px,2.4vw,30px)}.probeliste{list-style:none;margin:0;padding:0;display:grid;gap:14px;font-size:20px}.probeliste li{display:flex;gap:14px;align-items:flex-start}.probeliste i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--gruen);color:#04150a;display:grid;place-items:center;font-style:normal;font-weight:700}.probeliste .offen i{background:var(--gelb)}
 .sprung{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(60px,1fr) minmax(0,1fr) max-content;gap:8px 18px;align-items:center}.sprung>span{display:grid}@media(max-width:700px){.sprung{grid-template-columns:1fr max-content}.sprung .pegel{grid-column:1/-1;grid-row:2}}
+.viele .duellreihe{gap:8px}.viele .duellreihe .wer{font-size:clamp(14px,1.7vw,20px);padding:4px 8px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -1581,7 +1582,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='8.1.0';
+const FASSUNG='8.2.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -7340,7 +7341,7 @@ SEITEN.zweimik=()=>{
 async function duell(l,st,namen,raus){
   verlasse();document.body.className='voll';ort=['spiel'];const a=singAblauf(l),mit=Handys.duell(namen),z=mit?null:D.geraet.zwei,mass=massstab(st),quellen=mit||(z.links===0?[Mikro,Zweitmikro]:[Zweitmikro,Mikro]);
   const cv=[0,1].map(i=>el('canvas.bahn',{role:'img','aria-label':`Stimme von ${namen[i]}`})),pkt=[0,1].map(()=>el('b','0')),text=new Textzeilen(a.noten,{}),fx=duellEffekte(a,l);let bild=0,ende=false,hoerer=[];
-  raeumeAuf=()=>{ende=true;cancelAnimationFrame(bild);quellen.forEach((q,i)=>{q.hoerer.delete(hoerer[i]);if(q.vonHandy)q.stop()});Mikro.stop();Klang.ruhe()};
+  raeumeAuf=()=>{ende=true;Funk.spielt=null;cancelAnimationFrame(bild);quellen.forEach((q,i)=>{q.hoerer.delete(hoerer[i]);if(q.vonHandy)q.stop()});Mikro.stop();Klang.ruhe()};
   const reihe=i=>{const n=el('div.wer',namen[i],' ',pkt[i]);n.style.background=FARBEN[i];return el('div.duellreihe',n,cv[i])};
   setze(el('div.buehne.duell',fx.cv,el('div.kopf',el('h2',l.titel),knopf('Abbrechen',raus)),reihe(0),reihe(1),text.knoten));
   const stil=stilFuer(S.profil.begleitung,l);
@@ -7348,12 +7349,12 @@ async function duell(l,st,namen,raus){
   if(ende){quellen.forEach(q=>q.vonHandy&&q.stop());Mikro.stop();return}
   const pl=a.klicks.map(([k,h])=>[k,x=>Klang.klick(x,h)]);if(S.profil.leit)a.noten.forEach(n=>pl.push([n.t,x=>Klang.ton(n.m,x,n.d,null,S.profil.leit)]));
   const t0=await bandStart([...pl,...arrangiere(a,stil),...fx.klaenge()]);if(ende){Klang.ruhe();return}const lauf=[0,1].map(()=>new Lauf(a,t0)),bahn=lauf.map((x,i)=>new Bahn(cv[i],x,{ohneText:true}));
-  hoerer=lauf.map(x=>f=>x.nimm(f));quellen.forEach((q,i)=>q.hoerer.add(hoerer[i]));
+  hoerer=lauf.map(x=>f=>x.nimm(f));quellen.forEach((q,i)=>q.hoerer.add(hoerer[i]));Funk.zeige(lauf[0],{titel:l.titel},namen.join(' gegen '));
   let nr=0;
   (function mal(){
     const t=jetzt();bahn.forEach(b=>b.male(t));fx.male(t-t0);text.folge(t-t0);
-    if(++nr%8===0)lauf.forEach((x,i)=>{x.pruefeSatz(t,mass);pkt[i].textContent=zahl(Math.round(x.stand/10)*10)});
-    if(t-t0>a.ende+verzugMs()/1000){const r=lauf.map(x=>bewerteNoten(a.noten.map(n=>({...n})),x.inNotenzeit(),mass));verlasse();merkeParty(r[0],lauf[0]);gehe('sieger',namen.map((n,i)=>({name:n,punkte:r[i].punkte})),`Duell: ${l.titel}`);return}
+    if(++nr%8===0)lauf.forEach((x,i)=>{const h=quellen[i]&&quellen[i].vonHandy,alt=x.satzFertig;x.pruefeSatz(t,mass);if(h&&x.satzFertig!==alt&&(x.satzFertig<4||x.satzFertig%4===0))h.richte(x,a.noten,mass);pkt[i].textContent=zahl(Math.round(x.stand/10)*10)});
+    if(t-t0>a.ende+verzugMs()/1000){quellen.forEach((q,i)=>{if(q.vonHandy)q.vonHandy.richte(lauf[i],a.noten,mass)});const r=lauf.map(x=>bewerteNoten(a.noten.map(n=>({...n})),x.inNotenzeit(),mass));quellen.forEach((q,i)=>{if(q.vonHandy)q.vonHandy.sag({ergebnis:{punkte:r[i].punkte}})});verlasse();merkeParty(r[0],lauf[0]);gehe('sieger',namen.map((n,i)=>({name:n,punkte:r[i].punkte})),`Duell: ${l.titel}`);return}
     bild=requestAnimationFrame(mal);
   })();
 }
@@ -9950,8 +9951,8 @@ async function duettEinMikro(l,st,namen,raus){
   if(mit){hoerer=lauf.map(x=>f=>x.nimm(f));mit.forEach((q,i)=>q.hoerer.add(hoerer[i]))}
   const h=new Zweihoerer(t=>[dran(a,t),dran(b,t)],(p,q)=>{lauf[0].nimm(p);lauf[1].nimm(q)});if(!mit)Mikro.farbe=(x,f)=>{h.hoer(x,{...f,t:f.t-(Mikro.roh?0:verzugMs()/1000)},Mikro.rate)};
   let nr=0;
-  (function mal(){const t=jetzt();bahn.forEach(x=>x.male(t));fx.male(t-t0);text.folge(t-t0);if(++nr%8===0)lauf.forEach((x,i)=>{x.pruefeSatz(t,mass);pkt[i].textContent=zahl(Math.round(x.stand/10)*10)});
-    if(t-t0>a.ende+verzugMs()/1000){const r=lauf.map((x,i)=>bewerteNoten([a,b][i].noten.map(n=>({...n})),x.inNotenzeit(),mass));verlasse();merkeParty(r[0],lauf[0]);gehe('sieger',namen.map((n,i)=>({name:n,punkte:r[i].punkte})),`Zweistimmig: ${l.titel}`);return}bild=requestAnimationFrame(mal)})();
+  (function mal(){const t=jetzt();bahn.forEach(x=>x.male(t));fx.male(t-t0);text.folge(t-t0);if(++nr%8===0)lauf.forEach((x,i)=>{const h=(mit||[])[i]&&(mit||[])[i].vonHandy,alt=x.satzFertig;x.pruefeSatz(t,mass);if(h&&x.satzFertig!==alt&&(x.satzFertig<4||x.satzFertig%4===0))h.richte(x,[a,b][i].noten,mass);pkt[i].textContent=zahl(Math.round(x.stand/10)*10)});
+    if(t-t0>a.ende+verzugMs()/1000){(mit||[]).forEach((q,i)=>{if(q.vonHandy)q.vonHandy.richte(lauf[i],[a,b][i].noten,mass)});const r=lauf.map((x,i)=>bewerteNoten([a,b][i].noten.map(n=>({...n})),x.inNotenzeit(),mass));verlasse();merkeParty(r[0],lauf[0]);gehe('sieger',namen.map((n,i)=>({name:n,punkte:r[i].punkte})),`Zweistimmig: ${l.titel}`);return}bild=requestAnimationFrame(mal)})();
 }
 
 /* ---------- Die Melodie aus dem, was das Hörwerk an Tönen gefunden hat ----------
@@ -11267,11 +11268,18 @@ function tonversatz(x,R,halb){
 class Handymik{
   constructor(id,name,pc){
     this.id=id;this.name=name;this.pc=pc;this.rate=24000;this.weg=0;
-    const ohr=this.ohr=Object.assign(Object.create(Ohr),{werk:null,nr:0,fehler:'',db:null,gefunden:undefined,zuviel:false,nachhinken:0,verzug:()=>verzugMs(true),merkeVerzug:ms=>D.geraet.verzughandy=ms}),ich=this;
+    const ohr=this.ohr=Object.assign(Object.create(Ohr),{werk:null,nr:0,fehler:'',db:null,gefunden:undefined,zuviel:false,nachhinken:0,verzug:()=>ich.verzug(),merkeVerzug:ms=>D.geraet.verzughandy=ich.ms=ms}),ich=this;
     this.mik=Object.assign(Object.create(Mikro),{ohr,hoerer:new Set(),farbe:null,mitschnitt:null,vorige:null,pfiff:0,gewarnt:0,vonHandy:this,vomHandy:null,warHandy:false,an:false,kanaele:1,verst:1,
       async start(){if(!ich.da())throw new Error(`Das Handy von ${ich.name} ist nicht mehr verbunden.`);if(!Ohren.l.includes(ohr))Ohren.l.push(ohr);this.beginne(ich.rate);ich.hoer((x,weg)=>this.fuettere(x,weg))},
       // Nur wer gerade singt, bekommt die Musik zum Abziehen. Sonst sammelte sie sich im Speicher.
       stop(){if(!this.an)return;this.an=false;ich.hoer(null);ohr.aus();Ohren.l=Ohren.l.filter(o=>o!==ohr)}});ohr.mik=this.mik;
+  }
+  /** So spät kommt dieses Handy an. Jedes hat seinen eigenen Wert, das erste Mal gilt der vom letzten Handy. */
+  verzug(){return this.ms??verzugMs(true)}
+  /** Nicht jedes Handy hört die Musik, dann verrät nur der Gesang, wie viel zu spät alles ankommt. Was schon da ist, rückt mit. */
+  richte(lauf,noten,mass){
+    const l=lauf.inNotenzeit();if(l.filter(f=>f.m!==null).length<60)return;const v=richteAus(noten,l,mass);if(Math.abs(v)<.05||Math.abs(v)>.5)return;
+    this.ms=klemme(this.verzug()+v*1000,-100,700);D.geraet.verzughandy=Math.round(this.ms);for(const f of lauf.rahmen){f.t-=v;if(f.z!=null)f.z-=v}
   }
   da(){return !!this.dc&&this.dc.readyState==='open'}
   sag(x){if(this.da())this.dc.send(JSON.stringify(x))}
@@ -11284,7 +11292,7 @@ class Handymik{
   ende(){if(this.schluss)return;this.schluss=true;try{this.pc.close()}catch(e){console.warn(e)}if(this.ohr.werk){this.ohr.werk.terminate();this.ohr.werk=false}Ohren.l=Ohren.l.filter(o=>o!==this.ohr);Handys.l=Handys.l.filter(h=>h!==this);Handys.zeig()}
 }
 const Handys={
-  l:[],HOECHSTENS:2,
+  l:[],HOECHSTENS:4,
   zeig(){if(this.male)this.male()},
   /** Das Handy, in das allein gesungen wird, oder null für das Funkmikrofon. */
   allein(){return this.l.find(h=>h.allein&&h.da())||null},
@@ -11300,7 +11308,7 @@ const Handys={
   async verbinde({sdp,name,id}){
     if(!window.RTCPeerConnection)throw new Error('Die Box kann das noch nicht. Aktualisiere „Android System WebView“.');
     sdp=String(sdp||'');if(!sdp.startsWith('v=0')||sdp.length>20000||/^m=(audio|video)/m.test(sdp))throw new Error('Diese Verbindung verstehe ich nicht.');
-    id=Funk.kurz(id,24);const alt=this.l.find(h=>h.id===id);if(alt)alt.ende();if(this.l.length>=this.HOECHSTENS){const tot=this.l.find(h=>!h.da());if(!tot)throw new Error('Es sind schon zwei Handys verbunden.');tot.ende()}
+    id=Funk.kurz(id,24);const alt=this.l.find(h=>h.id===id);if(alt)alt.ende();if(this.l.length>=this.HOECHSTENS){const tot=this.l.find(h=>!h.da());if(!tot)throw new Error('Es sind schon vier Handys verbunden.');tot.ende()}
     const pc=new RTCPeerConnection(),h=new Handymik(id,Funk.kurz(name,16)||'Gast',pc);h.allein=!!(alt&&alt.allein);this.l.push(h);
     pc.ondatachannel=e=>{const dc=h.dc=e.channel;dc.binaryType='arraybuffer';dc.onmessage=m=>h.kommt(m.data);const auf=()=>{if(h.offen)return;h.offen=true;h.sag({hoert:!!h.ziel,box:S.name||''});this.zeig();if(!nachVorn&&!document.querySelector('.bahn')){melde(`Das Handy von ${h.name} ist jetzt ein Mikrofon.`);Klang.wecke().then(()=>Klang.signal('gut'))}};dc.onopen=auf;if(dc.readyState==='open')auf();
       dc.onclose=()=>{if(!h.schluss){h.ende();melde(`Das Handy von ${h.name} ist weg. Dort auf „Mit der Box verbinden“ tippen.`)}}};
@@ -11321,11 +11329,11 @@ SEITEN.handymik=duell=>{
     if(!funkOeffnen()){platz.replaceChildren(el('p.gross','Dafür muss die Box im WLAN sein.'),el('div',knopf('Noch einmal versuchen',zeig,'.haupt')));return}
     const t=Handys.link();platz.replaceChildren(el('div.zwei',el('div.stapel',qrBild(t)),el('ol.schritte',el('li','Halte die Kamera vom Handy auf den QR-Code und öffne den Link.'),el('li','Tipp am Handy auf „Mikrofon einschalten“ und dann auf „Erlauben“.'),el('li','Sing kurz „aaa“ ins Handy.'),el('li','Tipp auf „Mit der Box verbinden“. Eine Seite geht kurz auf und wieder zu.'))));platz.dataset.link=t;
   };
-  const male=()=>{const l=Handys.l.filter(h=>h.da());wer.replaceChildren(...(l.length?[el('h2',l.length>1?'Zwei Handys sind verbunden':'Ein Handy ist verbunden'),el('ul.liste',l.map(h=>el('li',el('div.reihe.ohne',el('span.an',el('i.punkt'),`Handy von ${h.name}`),knopf('Trennen',()=>{h.sag({ende:1});h.ende()}))))),
-      el('div.zeile',knopf('Duell singen',()=>{const m=mitspieler(),n=l.map(h=>h.name).filter(x=>!m.some(y=>y.toLowerCase()===x.toLowerCase()));gaeste=[...n,...gaeste].slice(0,19);if(mitspieler().length<2)gaeste.push('Gast');partyStart('duell')},'.haupt')),
+  const male=()=>{const l=Handys.l.filter(h=>h.da());wer.replaceChildren(...(l.length?[el('h2',l.length>1?`${['','','Zwei','Drei','Vier'][l.length]} Handys sind verbunden`:'Ein Handy ist verbunden'),el('ul.liste',l.map(h=>el('li',el('div.reihe.ohne',el('span.an',el('i.punkt'),`Handy von ${h.name}`),knopf('Trennen',()=>{h.sag({ende:1});h.ende()}))))),
+      el('div.zeile',knopf('Duell singen',()=>{const m=mitspieler(),n=l.map(h=>h.name).filter(x=>!m.some(y=>y.toLowerCase()===x.toLowerCase()));gaeste=[...n,...gaeste].slice(0,19);if(mitspieler().length<2)gaeste.push('Gast');partyStart('duell')},'.haupt'),knopf('Alle zusammen singen',()=>gehe('chor'))),
       el('div.eng',el('h3','Allein singen mit'),auswahl([['','Funkmikrofon'],...l.map(h=>[h.id,`Handy von ${h.name}`])],(l.find(h=>h.allein)||{id:''}).id,w=>{for(const h of Handys.l)h.allein=h.id===w}),el('p.leise','Mit dem Handy gibt es keinen Hall und kein Echo auf deiner Stimme, und du hörst dich nicht über die Box.'))]:[el('p.leise','Noch ist kein Handy verbunden.')]))};
   zeig();male();Handys.male=male;setTimeout(()=>{raeumeAuf=()=>{Handys.male=null}});
-  return el('div.stapel',kopfzeile('Handy als Mikrofon',knopf('Zwei Funkmikrofone prüfen',()=>gehe('zweimik')),zurueck),el('p.gross',duell?'Für das Duell braucht jeder ein eigenes Mikrofon. Einer nimmt das Funkmikrofon, der andere sein Handy. Zwei Handys gehen auch.':'Jeder singt in sein eigenes Mikrofon und bekommt eigene Punkte. Ein Handy reicht als zweites Mikrofon.'),wer,platz);
+  return el('div.stapel',kopfzeile('Handy als Mikrofon',knopf('Zwei Funkmikrofone prüfen',()=>gehe('zweimik')),zurueck),el('p.gross',duell?'Für das Duell braucht jeder ein eigenes Mikrofon. Einer nimmt das Funkmikrofon, der andere sein Handy. Zwei Handys gehen auch.':'Jeder singt in sein eigenes Mikrofon und bekommt eigene Punkte. Ein Handy reicht als zweites Mikrofon, bis zu vier gehen zugleich.'),wer,platz);
 };
 OBER.handymik='party';
 
@@ -11480,6 +11488,72 @@ const Impro={
 SEITEN.impro=()=>el('div.stapel',kopfzeile('Improvisieren',zurueckKnopf('Alle Übungen','ueben')),el('p.gross','Hier gibt es keine Noten, an die du dich halten musst. Die Band spielt, die App singt dir etwas vor, und du antwortest, wie du willst. Am Ende hast du acht Takte ganz für dich.'),
   el('ul.liste.zweispaltig',IMPRO.map(w=>el('li',el('button.reihe.ohne',{type:'button',onclick:()=>Impro.los(w)},el('b',w.n),bestes('impro:'+w.id)?sternreihe(sterne(bestes('impro:'+w.id)),'.mini'):zeichen('weiter'))))));
 OBER.impro='ueben';
+
+/* ---------- Alle zusammen: bis zu fünf singen zugleich, jeder in sein eigenes Mikrofon ---------- */
+const chorwahl={lied:'mond',stimmen:false,funk:true};
+const Chor={
+  TEILE:{2:['Melodie','Zweite Stimme'],3:['Melodie','Alt','Bass'],4:['Melodie','Alt','Tenor','Bass'],5:['Melodie','Alt','Tenor','Bass','Melodie']},
+  /** Alle Mikrofone, die jetzt da sind: [[Name, Mikrofon]]. */
+  saenger(){const l=Handys.l.filter(h=>h.da()).map(h=>[h.name,h.mik]),ich=S.name||'Ich';return chorwahl.funk?[[l.some(x=>x[0].toLowerCase()===ich.toLowerCase())?'Funkmikrofon':ich,Mikro],...l]:l},
+  noten(a,teil){
+    if(teil==='Zweite Stimme')return zweiteStimme(a);const k={Alt:'alt',Tenor:'tenor',Bass:'bass'}[teil];if(!k)return a.noten;const s=vierSatz(a)[k];return a.noten.map((n,i)=>({...n,m:s[i]}));
+  },
+  /** Wie viele der Singenden sind gerade richtig? Gemittelt über alle Stellen, an denen gesungen werden soll. */
+  zusammen(laeufe){
+    const e=laeufe[0].noten,bis=e.length?e[e.length-1].t+e[e.length-1].d:0,wo=laeufe.map(()=>0),r=laeufe.map(l=>l.inNotenzeit());let s=0,n=0;
+    for(let t=0;t<bis;t+=.1){let soll=0,gut=0;laeufe.forEach((l,i)=>{while(wo[i]<r[i].length&&r[i][wo[i]].t<t)wo[i]++;const z=l.zielBei(t);if(!z||t<z.t+.12||t>z.t+z.d-.1)return;soll++;const f=r[i][wo[i]];if(f&&f.t-t<.1&&f.m!==null&&Math.abs(abweichung(f.m,z.m,true))<60)gut++});if(soll>1){n++;s+=gut/soll}}
+    return n?s/n:0;
+  },
+  async los(l,st){
+    const wer=this.saenger(),raus=()=>gehe('chor'),n=wer.length,teile=chorwahl.stimmen?this.TEILE[n]:null,namen=wer.map((x,i)=>teile?`${x[0]}, ${teile[i]}`:x[0]),quellen=wer.map(x=>x[1]);
+    verlasse();document.body.className='voll';ort=['spiel'];const a=singAblauf(l),mass=massstab(st),cv=namen.map(x=>el('canvas.bahn',{role:'img','aria-label':`Stimme von ${x}`})),pkt=namen.map(()=>el('b','0')),text=new Textzeilen(a.noten,{}),fx=duellEffekte(a,l),eins=el('span.leise');let bild=0,ende=false,hoerer=[];
+    raeumeAuf=()=>{ende=true;cancelAnimationFrame(bild);Funk.spielt=null;quellen.forEach((q,i)=>{q.hoerer.delete(hoerer[i]);if(q.vonHandy)q.stop()});Mikro.stop();Klang.ruhe()};
+    const buehne=el('div.buehne.duell.viele',fx.cv,el('div.kopf',el('h2',l.titel),eins,knopf('Abbrechen',raus)),namen.map((x,i)=>{const w=el('div.wer',el('span',x),pkt[i]);w.style.background=FARBEN[i];return el('div.duellreihe',w,cv[i])}),text.knoten);buehne.style.gridTemplateRows=`auto repeat(${n},minmax(0,1fr)) auto`;setze(buehne);
+    const stil=stilFuer(S.profil.begleitung,l);
+    try{await Klang.wecke();await Band.lade([...instrumente(stil),...(teile?['klarinette','chor']:[])]);if(ende)return;for(const q of quellen)await q.start(q===Mikro?D.geraet:undefined)}catch(e){if(!ende){raus();melde(e.message)}return}
+    if(ende){quellen.forEach(q=>q.vonHandy&&q.stop());Mikro.stop();return}
+    const je=namen.map((_,i)=>({...a,noten:teile?this.noten(a,teile[i]):a.noten})),pl=a.klicks.map(([k,h])=>[k,x=>Klang.klick(x,h)]);
+    // Singt jeder etwas anderes, spielt zu jeder Stimme leise ein Instrument mit. Sonst nur zur Melodie.
+    (teile?je:je.slice(0,1)).forEach((x,i)=>{const laut=teile?Math.max(.12,S.profil.leit*.4):S.profil.leit;if(laut)x.noten.forEach(q=>pl.push([q.t,z=>teile?Band.ton(i?'chor':'klarinette',q.m,z,q.d,laut,(i-(n-1)/2)*.3,.1):Klang.ton(q.m,z,q.d,null,laut)]))});
+    const t0=await bandStart([...pl,...arrangiere(a,stil),...fx.klaenge()]);if(ende){Klang.ruhe();return}
+    const lauf=je.map(x=>new Lauf(x,t0)),bahn=lauf.map((x,i)=>new Bahn(cv[i],x,{ohneText:true}));hoerer=lauf.map(x=>f=>x.nimm(f));quellen.forEach((q,i)=>q.hoerer.add(hoerer[i]));Funk.zeige(lauf[0],{titel:l.titel},namen.join(', '));
+    let nr=0;const gut=namen.map(()=>0);Bremse.beginn();
+    const mal=()=>{
+      const t=jetzt();bild=requestAnimationFrame(mal);if(!Bremse.dran(t))return;
+      // Viele Bahnen auf einmal wären der Box zu viel. Darum zeichnet sie reihum je zwei.
+      for(let k=0;k<Math.min(2,n);k++)bahn[(nr*2+k)%n].male(t);fx.male(t-t0);text.folge(t-t0);
+      if(++nr%8===0){lauf.forEach((x,i)=>{const h=quellen[i].vonHandy,alt=x.satzFertig;x.pruefeSatz(t,mass);if(h&&x.satzFertig!==alt&&(x.satzFertig<4||x.satzFertig%4===0))h.richte(x,je[i].noten,mass);pkt[i].textContent=zahl(Math.round(x.stand/10)*10);const f=x.rahmen[x.rahmen.length-1],z=f&&x.zielBei(x.stelle(f));gut[i]=z&&f.m!==null&&Math.abs(abweichung(f.m,z.m,true))<60});const g=gut.filter(Boolean).length;eins.textContent=g===n?'Alle zusammen!':''}
+      if(t-t0>a.ende+.6){cancelAnimationFrame(bild);quellen.forEach((q,i)=>{if(q.vonHandy)q.vonHandy.richte(lauf[i],je[i].noten,mass)});const r=lauf.map((x,i)=>bewerteNoten(je[i].noten.map(q=>({...q})),x.inNotenzeit(),mass)),z=Math.round(this.zusammen(lauf)*100);quellen.forEach((q,i)=>{if(q.vonHandy)q.vonHandy.sag({ergebnis:{punkte:r[i].punkte,zusammen:z}})});
+        const ich=quellen.indexOf(Mikro);verlasse();if(ich>=0&&r[ich].punkte)merke({typ:'lied',id:'buch:'+l.id,party:true,stufe:st,...(({je,...x})=>x)(r[ich])},a.ende);gehe('chorende',l.id,z,namen.map((x,i)=>({name:x,punkte:r[i].punkte})))}
+    };mal();
+  }
+};
+SEITEN.chor=()=>{
+  const wer=Chor.saenger(),lieder=[...bekannteLieder()].sort((a,b)=>a.titel.localeCompare(b.titel,'de')),wahl=el('select',{id:'chl',onchange:()=>chorwahl.lied=wahl.value},lieder.map(x=>el('option',{value:x.id},x.titel))),liste=el('ul.liste');if(!lieder.some(x=>x.id===chorwahl.lied))chorwahl.lied=lieder[0].id;wahl.value=chorwahl.lied;
+  const male=()=>{const w=Chor.saenger(),t=chorwahl.stimmen&&w.length>1?Chor.TEILE[w.length]:null;liste.replaceChildren(...w.map((x,i)=>el('li',el('div.reihe.ohne',el('b',x[0]),el('span',`${x[1]===Mikro?'Funkmikrofon':'Handy'}${t?', '+t[i]:''}`)))));los.disabled=w.length<2;fehlt.hidden=w.length>1};
+  const los=knopf('Zusammen singen',()=>Chor.los(liedBuch(chorwahl.lied),S.profil.stufeLied),'.haupt'),fehlt=el('p','Es braucht mindestens zwei Mikrofone. Verbinde oben ein Handy.');
+  const h=el('div.stapel',kopfzeile('Alle zusammen',G&&knopf('Handys verbinden',()=>gehe('handymik')),zurueckKnopf('Party','party')),el('p.gross','Alle singen zugleich, jeder in sein eigenes Mikrofon. Jeder bekommt Punkte, und ihr erfahrt, wie gut ihr zusammen klingt. Bis zu vier Handys und das Funkmikrofon.'),
+    el('div.zwei',el('div.stapel',el('label.feld','Welches Lied?',wahl),el('div.eng',el('h3','Wer singt was?'),auswahl([[false,'Alle die Melodie'],[true,'Jeder eine eigene Stimme']],chorwahl.stimmen,w=>{chorwahl.stimmen=w;male()})),el('label.haken',el('input',{type:'checkbox',checked:chorwahl.funk,onchange:e=>{chorwahl.funk=e.target.checked;male()}}),el('span','Am Funkmikrofon singt auch jemand'))),el('section.eng',el('h2','Dabei'),liste,fehlt)),el('div',los));
+  male();Handys.male=male;setTimeout(()=>{raeumeAuf=()=>{Handys.male=null}});return h;
+};
+SEITEN.chorende=(id,z,werte)=>{
+  const s=z>=80?'Wie aus einem Mund!':z>=60?'Das klingt richtig gut zusammen':z>=40?'Ihr findet euch':'Hört noch mehr aufeinander';if(z>=60)blaetterregen(34);Klang.wecke().then(()=>Klang.signal(z>=60?'toll':'geht'));Stimme.sprich(`${s}. Zusammen ${z} Prozent.`);TV.tafel(s,`Zusammen ${z} %`,werte.map(w=>[w.name,zahl(w.punkte)]));
+  return el('div.mitteblatt',el('p.gross',liedBuch(id).titel),el('h1',s),el('div.punkte.riese',`${z} %`),el('p.gross','So viele Töne saßen, über alle Stimmen gerechnet.'),el('ol.podest',[...werte].sort((a,b)=>b.punkte-a.punkte).map(w=>{const li=el('li',el('b',w.name),el('span',zahl(w.punkte)));li.style.setProperty('--b',klemme(w.punkte/10000,.08,1));return li})),el('div.zeile',knopf('Noch einmal',()=>gehe('chor'),'.haupt'),knopf('Party',()=>gehe('party'))));
+};
+Object.assign(OBER,{chor:'party',chorende:'party'});
+SPIELE.splice(SPIELE.findIndex(x=>x[0]==='duell')+1,0,['alle','Alle zusammen','Alle singen zugleich, jeder ins eigene Handy. Wie gut klingt ihr zusammen? Auch mehrstimmig.',1,20,'melodie']);
+EIGENLAUF.alle=()=>gehe('chor');
+/* Der Text erscheint auch auf dem Handy, in das gesungen wird. */
+Object.assign(Handys,{
+  textUhr:0,
+  text(){
+    clearInterval(this.textUhr);const x=Funk.spielt;if(!x||x.geheim||!this.l.some(h=>h.da()))return;const l=x.lauf;let noten=null;
+    // Strophen können sich unterwegs ändern, dann gibt es den Text neu.
+    const schick=()=>{if(Funk.spielt!==x){clearInterval(this.textUhr);for(const h of this.l)h.sag({textaus:1});return}const e=l.noten.length?l.noten[l.noten.length-1].t:0,neu=noten!==e;noten=e;const r=neu?{zeilen:zeilenVon(l.noten).map(z=>z.map(n=>[+n.t.toFixed(2),(n.txt||'').replace(/~/g,'')])).filter(z=>z.some(s=>s[1].trim())),ende:+e.toFixed(1)}:{};for(const h of this.l)h.sag({...r,T:+l.notenzeit(jetzt()).toFixed(3),steht:l.halt!=null||l.beginn===null})};
+    schick();this.textUhr=setInterval(schick,1000);
+  }
+});
+{const zeige=Funk.zeige;Funk.zeige=function(...a){zeige.apply(this,a);Handys.text()}}
 
 /* ---------- Verbindung zum Gerät und Start ---------- */
 const ZURUECK={register:['ueben'],kfpc:['singen','kara'],kffern:['singen','kara'],gemeinsam:['party'],gemeinsamende:['party'],abend:['party'],aufwaermen:['ueben'],notenlesen:['ueben'],freimusik:['singen','musik'],konzertlauf:['konzert'],konzertende:['konzert'],atem:['singen'],lied:['singen','kara'],abhoeren:['singen','kara'],katalog:['singen','kara'],kunst:['singen','kunst'],musik:['singen','musik'],netz:['singen','musik'],schatz:['singen','schatz'],einlesen:['singen','eigen'],holen:['singen','eigen'],vorsingen:['singen','eigen'],tasten:['singen','eigen'],kfernbedienung:['singen','kara'],kfhilfe:['singen','kara'],lektion:['kurs'],stueck:['singen','eigen'],neueslied:['singen','eigen'],funk:['singen','eigen'],lehrlied:['lehrgang'],pruefung:['ich','einst']};
