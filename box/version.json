@@ -1,50 +1,54 @@
 {
- "code": 28,
- "name": "8.3.1",
+ "code": 29,
+ "name": "8.4.0",
  "text": [
-  "Die Musik braucht viel weniger Rechenkraft und soll nicht mehr stocken.",
-  "Läuft alles flüssig, kommen die Bühnenbilder von selbst zurück."
+  "Der Probelauf zählt dich ein und wartet, bis du singst.",
+  "Das Bild bleibt mitten im Lied nicht mehr stehen."
  ],
  "von": {
+  "28": {
+   "datei": "28-29.neu",
+   "groesse": 2273598
+  },
   "27": {
-   "datei": "27-28.neu",
-   "groesse": 2272464
+   "datei": "27-29.neu",
+   "groesse": 2273598
   },
   "26": {
-   "datei": "26-28.neu",
-   "groesse": 2272463
+   "datei": "26-29.neu",
+   "groesse": 2273597
   },
   "25": {
-   "datei": "25-28.neu",
-   "groesse": 2272463
+   "datei": "25-29.neu",
+   "groesse": 2273597
   },
   "24": {
-   "datei": "24-28.neu",
-   "groesse": 2272466
+   "datei": "24-29.neu",
+   "groesse": 2273601
   },
   "23": {
-   "datei": "23-28.neu",
-   "groesse": 2272461
+   "datei": "23-29.neu",
+   "groesse": 2273598
   },
   "22": {
-   "datei": "22-28.neu",
-   "groesse": 2345800
+   "datei": "22-29.neu",
+   "groesse": 2346899
   },
   "21": {
-   "datei": "21-28.neu",
-   "groesse": 2354689
+   "datei": "21-29.neu",
+   "groesse": 2355735
   },
   "20": {
-   "datei": "20-28.neu",
-   "groesse": 2354688
+   "datei": "20-29.neu",
+   "groesse": 2355735
   },
   "19": {
-   "datei": "19-28.neu",
-   "groesse": 2354661
+   "datei": "19-29.neu",
+   "groesse": 2355700
   },
   "18": {
-   "datei": "18-28.neu",
-   "groesse": 2354659
+   "datei": "18-29.neu",
+   "groesse": 2355700
   }
  }
 }
