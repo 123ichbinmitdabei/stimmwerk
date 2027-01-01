@@ -1,31 +1,35 @@
 {
- "code": 23,
- "name": "8.0.0",
+ "code": 24,
+ "name": "8.1.0",
  "text": [
-  "Setzt die Musik einmal aus, hält die Box beim nächsten Lied von selbst mehr bereit.",
-  "Hall und Echo zählen auch bei KaraFun nicht mehr als Gesang.",
-  "Handy als Mikrofon verbindet sich zuverlässiger."
+  "Deine Sprünge: zeigt, welche Tonabstände dir schwerfallen, und übt genau die.",
+  "Improvisieren: Die Band spielt, du erfindest die Melodie.",
+  "Drei neue Übungen über einem Dauerton."
  ],
  "von": {
+  "23": {
+   "datei": "23-24.neu",
+   "groesse": 2259390
+  },
   "22": {
-   "datei": "22-23.neu",
-   "groesse": 2327980
+   "datei": "22-24.neu",
+   "groesse": 2332514
   },
   "21": {
-   "datei": "21-23.neu",
-   "groesse": 2337010
+   "datei": "21-24.neu",
+   "groesse": 2341493
   },
   "20": {
-   "datei": "20-23.neu",
-   "groesse": 2337009
+   "datei": "20-24.neu",
+   "groesse": 2341493
   },
   "19": {
-   "datei": "19-23.neu",
-   "groesse": 2336973
+   "datei": "19-24.neu",
+   "groesse": 2341465
   },
   "18": {
-   "datei": "18-23.neu",
-   "groesse": 2336972
+   "datei": "18-24.neu",
+   "groesse": 2341464
   }
  }
 }

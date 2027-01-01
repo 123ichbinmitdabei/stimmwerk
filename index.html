@@ -172,6 +172,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 [data-lesen~=weit] .zeile1,[data-lesen~=weit] .zeile2{letter-spacing:.045em;word-spacing:.28em;line-height:1.35}.leseprobe{text-align:center;padding:12px;border-radius:var(--e2);background:rgba(0,0,0,.35)}.leseprobe .zeile1{font-size:28px;max-width:none}
 
 .probewort{font-size:clamp(34px,5.6vw,68px);line-height:1.1}.probewort+.gross{font-size:clamp(20px,2.4vw,30px)}.probeliste{list-style:none;margin:0;padding:0;display:grid;gap:14px;font-size:20px}.probeliste li{display:flex;gap:14px;align-items:flex-start}.probeliste i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--gruen);color:#04150a;display:grid;place-items:center;font-style:normal;font-weight:700}.probeliste .offen i{background:var(--gelb)}
+.sprung{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(60px,1fr) minmax(0,1fr) max-content;gap:8px 18px;align-items:center}.sprung>span{display:grid}@media(max-width:700px){.sprung{grid-template-columns:1fr max-content}.sprung .pegel{grid-column:1/-1;grid-row:2}}
 </style>
 </head>
 <body>
@@ -1299,7 +1300,7 @@ function lege(toene,p,versatz=0){
 }
 /** Legt eine Übung in den Umfang des Sängers: vorspielen, nachsingen, Runde für Runde. */
 function baueAblauf(u,p,stufe){
-  const hoehe=r=>u.schritt==='bunt'?[0,4,-1,5,2,7][r%6]:u.schritt==='weit'?[0,6,-3,4,-5,7][r%6]:r*(u.schritt||1);
+  const hoehe=r=>u.bordun?0:u.schritt==='bunt'?[0,4,-1,5,2,7][r%6]:u.schritt==='weit'?[0,6,-3,4,-5,7][r%6]:r*(u.schritt||1);
   const bloecke=u.bloecke||Array.from({length:u.runden},(_,r)=>({len:u.len,vor:u.vorLen||u.len,h:hoehe(r),
     n:u.wuerfel?u.muster.map((n,i)=>({...n,m:i===0?0:[0,2,4,5,7][Math.floor(Math.random()*5)]})):u.muster}));
   const alle=bloecke.flatMap(b=>b.n.flatMap(n=>[n.m+b.h,(n.bis??n.m)+b.h])),grund=u.grund??lege(alle,p,u.id==='zeile'?0:p.uebTon||0);
@@ -1319,7 +1320,9 @@ function baueAblauf(u,p,stufe){
     b.n.forEach((n,i)=>noten.push(mach(n,t,{einsatz:i===0||n.art==='r'})));
     t+=b.len*s+(u.klick?0:.5*s);
   });
-  return {vor,noten,klicks,zaehl,ende:t+.3,blind:u.blind||stufe===4,grund,ausdruck:noten.some(n=>n.kraft||n.weich||n.huelle)||undefined};
+  // Der Dauerton liegt unter allem, Grundton und Quinte darunter.
+  const dauer=u.bordun?[[grund-12,.3],[grund-5,.12]].flatMap(([m,l])=>{const e=[];for(let z=.2;z<t-1;z+=7.4)e.push([z,x=>Band.ton('streicher',m,x,Math.min(8,t-z),l,0,.25)]);return e}):null;
+  return {...(dauer?{extra:dauer,instrumente:['streicher']}:{}),vor,noten,klicks,zaehl,ende:t+.3,blind:u.blind||stufe===4,grund,ausdruck:noten.some(n=>n.kraft||n.weich||n.huelle)||undefined};
 }
 
 /* Zwölf Wochen. Jede hat ein Thema, dazu passende Übungen und ein Ziel. */
@@ -1578,7 +1581,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='8.0.0';
+const FASSUNG='8.1.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -4886,7 +4889,7 @@ class Bahn{
       if(namen&&n.art!=='r'&&n.bis==null){g.fillStyle=n.art==='f'?'rgba(190,215,255,.45)':'#bcd7ff';g.font='600 '+(klein?12:15)+'px '+schrift;g.textAlign='left';g.fillText(tonwort(n.m,ton),x+2,Math.max(9,Y(n.m)-dick/2-(klein?7:10)))}
     };
     for(const n of vors)balken(n,null,'rgba(150,205,170,.75)');
-    if(!lauf.blind)for(const n of noten){const w=o.rollen?FARBEN[o.rollen(n.satz)%8]:null;g.globalAlpha=n.t+n.d<T?.55:1;balken(n,n.art==='f'?'rgba(120,150,130,.25)':w||'#2f7a4b',n.gold?'#f9c74f':null);g.globalAlpha=1}
+    if(!lauf.blind)for(const n of noten){const w=o.rollen?FARBEN[o.rollen(n.satz)%8]:null;g.globalAlpha=n.t+n.d<T?.55:1;balken(n,n.hell?'rgba(76,175,106,.5)':n.art==='f'?'rgba(120,150,130,.25)':w||'#2f7a4b',n.gold?'#f9c74f':null);g.globalAlpha=1}
     const farbe=LINIEN[S.profil.linie];g.lineWidth=klein?4:6;g.lineCap='round';g.lineJoin='round';
     g.strokeStyle=farbe||`hsl(${(t*40)%360} 90% 70%)`;
     let offen=false,vorher=null,letzter=null;g.beginPath();
@@ -5132,7 +5135,7 @@ SEITEN.ueben=()=>{
   };
   ast.append(...TRAINER.map(t=>el('button.sitz',{type:'button',role:'tab','data-id':t.id,onclick:()=>zeig(t.id)},vogel(t.id),el('span',t.fach))));
   zeig(offenerTrainer);
-  return el('div.stapel',kopfzeile('Bei wem übst du?',knopf('Aufwärmen am Stück',()=>gehe('aufwaermen')),knopf('Noten lesen',()=>gehe('notenlesen')),knopf('Kurs',()=>gehe('kurs')),knopf('Drei große Lieder',()=>gehe('lehrgang')),knopf('Brust und Kopf',()=>gehe('register')),knopf('Stimmspiele',()=>gehe('spiele'))),ast,inhalt);
+  return el('div.stapel',kopfzeile('Bei wem übst du?',knopf('Aufwärmen am Stück',()=>gehe('aufwaermen')),knopf('Noten lesen',()=>gehe('notenlesen')),knopf('Kurs',()=>gehe('kurs')),knopf('Drei große Lieder',()=>gehe('lehrgang')),knopf('Brust und Kopf',()=>gehe('register')),knopf('Deine Sprünge',()=>gehe('spruenge')),knopf('Improvisieren',()=>gehe('impro')),knopf('Stimmspiele',()=>gehe('spiele'))),ast,inhalt);
 };
 SEITEN.uebung=id=>{
   const u=uebung(id),t=trainer(u.g),b=bestes(id);
@@ -5287,6 +5290,7 @@ async function spiele(a,o){
     if(!lauf.rahmen.some(f=>f.pegel>D.geraet.schwelle)){if(o.stillErlaubt){verlasse();o.fertig(null,lauf,null);return}o.raus();melde('Ich habe nichts gehört. Ist das Mikrofon an?');return}
     Mikro.lernePegel(lauf.rahmen);
     const alle=lauf.inNotenzeit();let r=bewerteNoten(a.noten,alle,mass);
+    if(!o.rollen&&!S.gast&&(o.lied||o.klang==='vor'))Spruenge.lerne(S,Spruenge.miss(a.noten,alle,mass.oktave));
     if(a.noten.length>30&&!r.werte.ausdruck){const f=bewerteFrei(alle,mass);if(f){r.werte.ausdruck=f.werte.ausdruck;r.werte.atem=f.werte.atem}}
     const fein=a.noten.length>7&&feinheiten(a.noten,alle,mass.oktave);if(fein)r.fein=fein;
     if(natur){lauf.natur=werteNatuerlich(a.noten,alle,mass.oktave);if(lauf.natur&&S.profil.natuerlich)r=mitNatur(r,lauf.natur)}
@@ -11392,6 +11396,90 @@ SEITEN.probelauf=()=>{
   return el('div.stapel',kopfzeile('Probelauf',zurueckKnopf('Einstellungen','ich','einst')),el('div.eng',gross,klein),erg,el('div',los));
 };
 OBER.probelauf='ich';
+
+/* ---------- Deine Sprünge: welche Tonabstände sitzen, welche nicht ----------
+   Nach jedem Lied misst Stimmwerk bei jedem Schritt von einem Ton zum nächsten, wie genau du ankommst. Daraus entsteht eine Übung nur für deine schwachen Abstände. */
+const ABSTAND=['derselbe Ton','kleiner Schritt','ganzer Schritt','kleine Terz','große Terz','Quarte','Tritonus','Quinte','kleine Sexte','große Sexte','kleine Septime','große Septime','Oktave'];
+const abstandName=iv=>iv?`${ABSTAND[Math.abs(iv)]} ${iv>0?'hoch':'runter'}`:ABSTAND[0];
+const Spruenge={
+  /** noten und rahmen in Liedzeit. Liefert [[Abstand, Abweichung in Cent]] für jeden Ton, der wirklich gesungen wurde. */
+  miss(noten,rahmen,oktave){
+    const l=[];let k=0;
+    for(let i=1;i<noten.length;i++){
+      const a=noten[i-1],b=noten[i],iv=Math.round(b.m-a.m);if(a.satz!==b.satz||a.art!=='n'||b.art!=='n'||a.bis!=null||b.bis!=null||Math.abs(iv)>12||b.d<.22||b.t-a.t-a.d>.25)continue;
+      // Das Anschleifen zählt nicht mit, nur wo die Stimme ankommt.
+      const von=b.t+.12,bis=b.t+Math.min(b.d-.03,.5);while(k<rahmen.length&&rahmen[k].t<von-1)k++;const c=[];for(let j=k;j<rahmen.length&&rahmen[j].t<bis;j++){const f=rahmen[j];if(f.t>=von&&f.m!==null)c.push(abweichung(f.m,b.m,oktave))}
+      if(c.length<3)continue;const m=quantil(c,.5);if(Math.abs(m)<450)l.push([iv,m]);
+    }return l;
+  },
+  lerne(p,l){const s=p.spruenge=p.spruenge||{};for(const [iv,c] of l){const x=s[iv]=s[iv]||[0,0,0];x[0]++;x[1]+=Math.min(200,Math.abs(c));x[2]+=klemme(c,-200,200);if(x[0]>80){x[0]/=2;x[1]/=2;x[2]/=2}}},
+  /** [{iv, mal, weg, richtung}], der schwächste zuerst. Erst ab acht Malen ist es mehr als Zufall. */
+  liste(p){return Object.entries(p.spruenge||{}).filter(([iv,x])=>Number(iv)&&x[0]>=8).map(([iv,x])=>({iv:Number(iv),mal:Math.round(x[0]),weg:x[1]/x[0],richtung:x[2]/x[0]})).sort((a,b)=>b.weg-a.weg)},
+  /** Ein Lied, das mit diesem Abstand beginnt. So hat man ihn sofort im Ohr. */
+  merklied(iv){
+    if(!this.anfang){this.anfang=new Map();for(const l of [...bekannteLieder(),...LIEDERBUCH]){if(l.englisch||l.fertig)continue;const n=liesMelodie(l.z[0][0]).noten,i=n.findIndex((x,k)=>k&&x.m!==n[0].m);if(i<1||i>3)continue;const d=n[i].m-n[i-1].m;if(!this.anfang.has(d))this.anfang.set(d,l)}}
+    return this.anfang.get(iv)||null;
+  },
+  uebung(ivs){
+    const bloecke=[];for(let r=0;r<6;r++){const iv=ivs[r%ivs.length],u=iv<0?-iv:0;bloecke.push({len:6,vor:6,h:[0,2,-1,3,1,4][r],n:[[0,0],[1,iv],[2,0],[3,iv]].map(([a,m])=>({a,m:m+u,d:a===3?2.4:.92,txt:' na'}))})}
+    return {id:'meinespruenge',g:'ton',name:'Deine Sprünge',tu:`Erst hören, dann singen: ${ivs.map(abstandName).join(', ')}. Denk dir den zweiten Ton, bevor du ihn singst.`,bpm:80,bloecke};
+  }
+};
+SEITEN.spruenge=()=>{
+  const l=Spruenge.liste(S),schwach=l.filter(x=>x.weg>35).slice(0,3),wort=x=>x.weg<25?'sitzt':x.weg<40?'fast sauber':Math.abs(x.richtung)<x.weg*.4?'mal zu hoch, mal zu tief':x.richtung>0?'meist zu hoch':'meist zu tief';
+  const los=ivs=>{const u=Spruenge.uebung(ivs);uebungSingen(u,S.profil.stufe,{raus:()=>gehe('spruenge'),fertig:(r,lauf)=>{const lohn=merke({typ:'uebung',id:u.id,stufe:S.profil.stufe,...r},lauf.ende);ergebnis(u.name,r,lohn,{lauf,nochmal:()=>los(ivs),zurueck:['spruenge']})}})};
+  return el('div.stapel',kopfzeile('Deine Sprünge',zurueckKnopf('Alle Übungen','ueben')),
+    el('p.gross',l.length?'So genau kommst du an, wenn die Melodie von einem Ton zum nächsten geht. 100 Cent sind ein halber Ton.':'Sing ein oder zwei Lieder aus dem Liederbuch. Danach steht hier, welche Tonabstände dir leicht fallen und welche nicht.'),
+    schwach.length?el('div',knopf(schwach.length>1?'Die schwächsten üben':'Den schwächsten üben',()=>los(schwach.map(x=>x.iv)),'.haupt')):l.length?el('p.gross','Kein Abstand fällt heraus. Das ist richtig gut.'):el('div',knopf('Lied aussuchen',()=>gehe('singen'),'.haupt')),
+    el('ul.liste',l.map(x=>{const b=el('i'),m=Spruenge.merklied(x.iv);b.style.transform=`scaleX(${klemme(1-x.weg/120,.03,1)})`;return el('li.sprung',el('span',el('b',abstandName(x.iv)[0].toUpperCase()+abstandName(x.iv).slice(1)),m&&el('span.leise.klein',`wie am Anfang von „${m.titel}“`)),el('div.pegel',{'aria-hidden':'true'},b),el('span',`${Math.round(x.weg)} Cent, ${wort(x)}`),knopf('Üben',()=>los([x.iv])))})));
+};
+OBER.spruenge='ueben';
+/* ---------- Über einem Dauerton: Nur so hört man, ob ein Abstand wirklich rein ist ---------- */
+UEBUNGEN.push(
+  {id:'bordun',g:'ton',name:'Auf dem Dauerton',tu:'Unter dir liegt ein tiefer Ton. Sing darüber und lausch, bis nichts mehr schwebt.',bpm:60,runden:5,len:7,vorLen:3,bordun:true,muster:satz([0,6,0,'mmm'])},
+  {id:'bordunterz',g:'ton',name:'Rein über dem Dauerton',tu:'Grundton, Terz, Quinte, jeder lang. Es ist rein, wenn es ganz ruhig klingt.',bpm:66,runden:4,len:10,vorLen:8,bordun:true,muster:satz([0,2.6,0,'nu'],[3,2.6,4,'nu'],[6,3.4,7,'nu'])},
+  {id:'bordunquarte',g:'ton',name:'Spannung und Ruhe',tu:'Die Quarte reibt sich, die Terz löst sie auf. Halte erst die Spannung, dann die Ruhe.',bpm:66,runden:4,len:8,vorLen:6,bordun:true,muster:satz([0,2.8,5,'oh'],[3,4,4,'ja'])});
+/* ---------- Improvisieren: selbst erfinden, die Band spielt dazu ---------- */
+const IMPRO=[
+  {id:'hell',n:'Hell und freundlich',stil:'lagerfeuer',bpm:88,ak:[[0],[9,1],[5],[7]]},
+  {id:'ruhig',n:'Ruhig und nachdenklich',stil:'abend',bpm:72,moll:1,ak:[[0,1],[8],[3],[10]]},
+  {id:'blues',n:'Blues',stil:'swing',bpm:96,blues:1,ak:[[0,0,1],[0,0,1],[5,0,1],[0,0,1],[7,0,1],[5,0,1],[0,0,1],[0,0,1]]},
+  {id:'feier',n:'Zum Mitklatschen',stil:'band',bpm:104,ak:[[0],[5],[7],[0]]}];
+const Impro={
+  leiter:w=>w.blues?[0,3,5,6,7,10]:w.moll?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],
+  griff:([g,moll,sept])=>[g,g+(moll?3:4),g+7,...(sept?[g+10]:[])].map(x=>x%12),
+  /** Vier Mal: zwei Takte hören, zwei Takte antworten. Danach acht Takte ganz frei. */
+  baue(w,p){
+    const s=60/w.bpm,T=4,mitte=(p.tief+p.hoch)/2,grund=Math.round(mitte)-7+((0-Math.round(mitte))%3),vorlauf=.4+4*s,takte=24,akkorde=[],noten=[],vor=[],klicks=[0,1,2,3].map(i=>[.4+i*s,i===0]),zaehl=[0,1,2,3].map(i=>[.4+i*s,i+1]),frei=[];
+    for(let t=0;t<takte;t++){const k=w.ak[t%w.ak.length],a=vorlauf+t*T*s;akkorde.push({g:k[0],moll:!!k[1],sept:!!k[2],t:a,d:T*s});
+      const ruf=t<16&&t%4<2;if(!ruf){if(frei.length&&Math.abs(frei[frei.length-1][1]-a)<.01)frei[frei.length-1][1]=a+T*s;else frei.push([a,a+T*s]);
+        // Die Töne des Akkords leuchten, so weit die Stimme reicht.
+        for(let m=p.tief;m<=p.hoch;m++)if(this.griff(k).includes(((m-grund)%12+12)%12))noten.push({t:a,d:T*s*.97,m,art:'f',hell:true,satz:t>>1})}
+      else{const L=this.leiter(w),G=this.griff(k),r=[[[0,1],[1,1],[2,2]],[[0,1.5],[1.5,.5],[2,1],[3,1]],[[0,.5],[.5,.5],[1,1],[2,2]],[[0,2],[2,1],[3,1]]][Math.floor(Math.random()*4)];let m=this.letzt??0;
+        r.forEach(([b,d],i)=>{const stark=b%2===0,ziele=[];for(let x=-3;x<=12;x++){const pc=(x%12+12)%12;if(stark?G.includes(pc):L.includes(pc))ziele.push(x)}ziele.sort((x,y)=>Math.abs(x-m)-Math.abs(y-m));const z=ziele.filter(x=>x!==m);m=(z.length?z:ziele)[Math.floor(Math.random()*Math.min(3,(z.length?z:ziele).length))];vor.push({t:a+b*s,d:d*s*.92,m:grund+m,txt:' du',art:'n',satz:t>>1})});this.letzt=m}
+    }this.letzt=undefined;
+    const ende=vorlauf+takte*T*s;akkorde.push({...akkorde[0],t:ende,d:T*s});
+    return {a:{noten,vor,klicks,zaehl,akkorde,schlag:s,takt:T,eins:vorlauf,grund,teile:[{t:vorlauf,bis:ende,art:'strophe',kraft:2},{t:ende,bis:ende+T*s,art:'schluss',kraft:2}],ende:ende+1.5,atem:[],lied:null},frei};
+  },
+  /** Passt es zum Akkord, zur Tonleiter, und passiert überhaupt etwas? */
+  werte(rahmen,a,frei,w){
+    const L=this.leiter(w);let da=0,alle=0,akk=0,leit=0;const toene=new Set();let alt=null,halt=0;
+    for(const f of rahmen){if(!frei.some(([x,y])=>f.t>=x&&f.t<y))continue;alle++;if(f.m===null){alt=null;halt=0;continue}da++;
+      const k=a.akkorde.find(k=>f.t>=k.t&&f.t<k.t+k.d)||a.akkorde[0],pc=((f.m-a.grund)%12+12)%12,nah=l=>Math.min(...l.map(x=>{const d=Math.abs(pc-x);return Math.min(d,12-d)}));if(nah(this.griff([k.g,k.moll,k.sept]))<.45)akk++;else if(nah(L)<.45)leit++;
+      const r=Math.round(f.m);if(r===alt){if(++halt===5)toene.add(r)}else{alt=r;halt=0}}
+    const passt=da?(akk+.8*leit)/da:0,viel=klemme(toene.size/6,0,1),dabei=klemme(da/Math.max(1,alle)/.4,0,1),punkte=Math.round(1000*dabei*(.7*passt**1.5+.3*viel*passt))*10;
+    return {punkte,sterne:sterne(punkte),passt,toene:toene.size,dabei,akk:da?akk/da:0};
+  },
+  async los(w){
+    const {a,frei}=this.baue(w,S.profil),raus=()=>gehe('impro');
+    spiele(a,{titel:w.n,hinweis:'Erst antwortest du der App, am Ende singst du acht Takte frei. Die hellen Balken passen immer.',stufe:S.profil.stufe,begleitung:w.stil,vogel:'gefuehl',ohnePunkte:true,stillErlaubt:true,mitschnitt:true,raus,
+      fertig:(r,lauf,schnitt)=>{const x=this.werte(lauf.inNotenzeit(),a,frei,w),e={punkte:x.punkte,sterne:x.sterne,werte:{ton:Math.round(x.passt*100)},toene:{}};if(!x.dabei){gehe('impro');melde('Ich habe dich nicht gehört. Sing einfach irgendetwas, es kann nichts schiefgehen.');return}
+        ergebnis(w.n,e,merke({typ:'uebung',id:'impro:'+w.id,stufe:S.profil.stufe,...e},a.ende),{schnitt,lauf:null,vogel:'gefuehl',zurueck:['impro'],nochmal:()=>this.los(w),zusatz:el('p.gross',`${Math.round(x.passt*100)} % deiner Töne passten zur Musik, ${x.toene} verschiedene hast du gehalten. ${x.toene<4?'Trau dich an mehr verschiedene Töne.':x.passt<.7?'Warte am Anfang eines Takts auf einen hellen Balken.':x.akk<.45?'Lande am Ende einer Zeile auf einem hellen Balken, dann klingt es fertig.':'Das war richtige Musik.'}`)})}});
+  }
+};
+SEITEN.impro=()=>el('div.stapel',kopfzeile('Improvisieren',zurueckKnopf('Alle Übungen','ueben')),el('p.gross','Hier gibt es keine Noten, an die du dich halten musst. Die Band spielt, die App singt dir etwas vor, und du antwortest, wie du willst. Am Ende hast du acht Takte ganz für dich.'),
+  el('ul.liste.zweispaltig',IMPRO.map(w=>el('li',el('button.reihe.ohne',{type:'button',onclick:()=>Impro.los(w)},el('b',w.n),bestes('impro:'+w.id)?sternreihe(sterne(bestes('impro:'+w.id)),'.mini'):zeichen('weiter'))))));
+OBER.impro='ueben';
 
 /* ---------- Verbindung zum Gerät und Start ---------- */
 const ZURUECK={register:['ueben'],kfpc:['singen','kara'],kffern:['singen','kara'],gemeinsam:['party'],gemeinsamende:['party'],abend:['party'],aufwaermen:['ueben'],notenlesen:['ueben'],freimusik:['singen','musik'],konzertlauf:['konzert'],konzertende:['konzert'],atem:['singen'],lied:['singen','kara'],abhoeren:['singen','kara'],katalog:['singen','kara'],kunst:['singen','kunst'],musik:['singen','musik'],netz:['singen','musik'],schatz:['singen','schatz'],einlesen:['singen','eigen'],holen:['singen','eigen'],vorsingen:['singen','eigen'],tasten:['singen','eigen'],kfernbedienung:['singen','kara'],kfhilfe:['singen','kara'],lektion:['kurs'],stueck:['singen','eigen'],neueslied:['singen','eigen'],funk:['singen','eigen'],lehrlied:['lehrgang'],pruefung:['ich','einst']};
