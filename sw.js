@@ -1,5 +1,5 @@
 /* Hält Stimmwerk auf dem Handy auch ohne Internet bereit. Die Seite wird bei Netz erneuert, Beilagen ändern sich nie und kommen nach dem ersten Mal vom Gerät. */
-const SEITE='stimmwerk-seite-7.8.0',BEILAGEN='stimmwerk-beilagen-2',HOEREN='stimmwerk-hoeren-1',GETEILT='stimmwerk-geteilt',GRUND=['./','manifest.webmanifest','symbol-180.png','symbol-192.png','beilagen/noten/index.json'];
+const SEITE='stimmwerk-seite-7.9.0',BEILAGEN='stimmwerk-beilagen-2',HOEREN='stimmwerk-hoeren-1',GETEILT='stimmwerk-geteilt',GRUND=['./','manifest.webmanifest','symbol-180.png','symbol-192.png','beilagen/noten/index.json'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(SEITE).then(c=>c.addAll(GRUND)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(l=>Promise.all(l.filter(n=>n.startsWith('stimmwerk-')&&![SEITE,BEILAGEN,HOEREN,GETEILT].includes(n)).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 /** Merkt sich eine Antwort nebenher. Ist der Speicher voll, geht es trotzdem weiter, nur eben ohne Vorrat. */
@@ -15,7 +15,8 @@ self.addEventListener('fetch',e=>{
   const u=new URL(e.request.url);if(u.origin!==location.origin)return;
   if(e.request.method==='POST'&&u.pathname.endsWith('/teilen')){e.respondWith(geteilt(e));return}
   // Die Modelle merkt sich das Hörwerk selbst.
-  if(e.request.method!=='GET'||u.pathname.includes('/hoeren/modelle/'))return;
+  // Die Mikrofonseite spricht mit einem zweiten Fenster. Abgeschirmt wie der Rest wäre die Verbindung dazwischen gekappt.
+  if(e.request.method!=='GET'||u.pathname.includes('/hoeren/modelle/')||u.pathname.endsWith('/mikrofon.html'))return;
   if(u.pathname.includes('/hoeren/ort/')){e.respondWith(caches.match(e.request).then(a=>a||fetch(e.request).then(b=>merke(HOEREN,e.request,b))).then(abgeschirmt));return}
   if(u.pathname.includes('/beilagen/')&&!u.pathname.endsWith('index.json')&&!u.pathname.endsWith('liste.json')){e.respondWith(caches.match(e.request).then(a=>a||fetch(e.request).then(b=>merke(BEILAGEN,e.request,b))));return}
   e.respondWith(fetch(e.request).then(b=>merke(SEITE,e.request,b)).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(a=>a||(e.request.mode==='navigate'?caches.match('./'):Response.error()))).then(abgeschirmt));

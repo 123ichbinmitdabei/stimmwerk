@@ -170,6 +170,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 .pult{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.pult .knopf{min-height:92px;border-radius:var(--e2);font-size:1.15em;touch-action:none;user-select:none;-webkit-user-select:none}.pult .knopf[aria-pressed=true]{background:var(--gruen);color:#04150a;border-color:var(--gruen)}
 [data-lesen~=silben] .zeile1 span:nth-child(even),[data-lesen~=silben] .zeile2 span:nth-child(even){color:#8fd0ff}[data-lesen~=silben] .zeile1 .war{color:var(--gelb)}[data-lesen~=silben] .zeile1 .war:nth-child(even){color:#ffdf94}[data-lesen~=silben] .zeile1 span.dran{color:#04150a}
 [data-lesen~=weit] .zeile1,[data-lesen~=weit] .zeile2{letter-spacing:.045em;word-spacing:.28em;line-height:1.35}.leseprobe{text-align:center;padding:12px;border-radius:var(--e2);background:rgba(0,0,0,.35)}.leseprobe .zeile1{font-size:28px;max-width:none}
+
+.probewort{font-size:clamp(34px,5.6vw,68px);line-height:1.1}.probewort+.gross{font-size:clamp(20px,2.4vw,30px)}.probeliste{list-style:none;margin:0;padding:0;display:grid;gap:14px;font-size:20px}.probeliste li{display:flex;gap:14px;align-items:flex-start}.probeliste i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--gruen);color:#04150a;display:grid;place-items:center;font-style:normal;font-weight:700}.probeliste .offen i{background:var(--gelb)}
 </style>
 </head>
 <body>
@@ -449,28 +451,40 @@ class Musikfilter{
     this.fen=Float32Array.from({length:N},(_,i)=>Math.sin(Math.PI*(i+.5)/N));this.aus0=new Float32Array(L);this.vor=0;this.nach=0;
   }
   /** x: 512 Werte Musik, d: dieselben 512 Werte Mikrofon. Liefert das Mikrofon ohne Musik, um einen Block verspätet. In roh steht derselbe Block ohne Dämpfung, der klingt natürlicher und kommt in die Aufnahme. */
-  block(x,d){
-    const {L,N,T,F,re,im,S,D,Yr,Yi,Er,Ei}=this,K=N/2+1;this.ort=(this.ort+T-1)%T;const n=this.ort;
+  block(x,d,hall){
+    const {L,N,T,F,re,im,S,D,Yr,Yi,Er,Ei}=this,K=N/2+1;this.ort=(this.ort+T-1)%T;const n=this.ort,A=this.A2;
     re.set(this.x0);re.set(x,L);im.fill(0);F(re,im);this.x0.set(x);this.Xr[n].set(re.subarray(0,K));this.Xi[n].set(im.subarray(0,K));
-    Yr.fill(0);Yi.fill(0);for(let t=0;t<T;t++){const a=this.Xr[(n+t)%T],b=this.Xi[(n+t)%T],u=this.Wr[t],v=this.Wi[t];for(let k=0;k<K;k++){Yr[k]+=a[k]*u[k]-b[k]*v[k];Yi[k]+=a[k]*v[k]+b[k]*u[k]}}
+    // Die eigenen Effekte gehen denselben Weg, kommen aber zu einer anderen Zeit. Darum lernt der Filter sie als zweite Quelle mit.
+    if(hall&&!this.zwei)this.zwei=this.quelle(this.T2??6);const h=this.zwei,V=h?h.n:0;if(h){h.ort=(h.ort+V-1)%V;re.set(h.x0);if(hall)re.set(hall,L);else re.fill(0,L);im.fill(0);F(re,im);if(hall)h.x0.set(hall);else h.x0.fill(0);h.Xr[h.ort].set(re.subarray(0,K));h.Xi[h.ort].set(im.subarray(0,K))}
+    this.hallBild(hall);
+    // teil(t): Spektrum der Quelle vor t Blöcken mit dem gelernten Stück Raum dazu.
+    const T2=T+V,teil=t=>t<T?[this.Xr[(n+t)%T],this.Xi[(n+t)%T],this.Wr[t],this.Wi[t],this.P[t]]:[h.Xr[(h.ort+t-T)%V],h.Xi[(h.ort+t-T)%V],h.Wr[t-T],h.Wi[t-T],h.P[t-T]],l=[];for(let t=0;t<T2;t++)l.push(teil(t));
+    Yr.fill(0);Yi.fill(0);for(const [a,b,u,v] of l)for(let k=0;k<K;k++){Yr[k]+=a[k]*u[k]-b[k]*v[k];Yi[k]+=a[k]*v[k]+b[k]*u[k]}
     this.zurueck(Yr,Yi);const e=new Float32Array(L),y=new Float32Array(L);let pd=0,pe=0;for(let i=0;i<L;i++){y[i]=re[L+i];e[i]=d[i]-y[i];pd+=d[i]*d[i];pe+=e[i]*e[i]}
     // Macht der Filter es schlimmer, gilt dieser Block nicht. So kann er nie Töne erfinden.
     const gut=pe<=pd*1.05;this.vor=this.vor*.98+pd*.02;this.nach=this.nach*.98+(gut?pe:pd)*.02;
     re.fill(0,0,L);re.set(e,L);im.fill(0);F(re,im);for(let k=0;k<K;k++){Er[k]=re[k];Ei[k]=im[k];S[k]=.9*S[k]+.1*(re[k]*re[k]+im[k]*im[k]);D[k]=2*S[k]+1e-9}
-    for(let t=0;t<T;t++){const a=this.Xr[(n+t)%T],b=this.Xi[(n+t)%T],p=this.P[t];for(let k=0;k<K;k++)D[k]+=(a[k]*a[k]+b[k]*b[k])*p[k]}
-    for(let t=0;t<T;t++){const a=this.Xr[(n+t)%T],b=this.Xi[(n+t)%T],p=this.P[t],u=this.Wr[t],v=this.Wi[t],A=this.A2;
-      for(let k=0;k<K;k++){const m=p[k]/D[k];u[k]+=m*(a[k]*Er[k]+b[k]*Ei[k]);v[k]+=m*(a[k]*Ei[k]-b[k]*Er[k]);p[k]=A*(1-.5*m*(a[k]*a[k]+b[k]*b[k]))*p[k]+(1-A)*(u[k]*u[k]+v[k]*v[k])}}
+    for(const [a,b,,,p] of l)for(let k=0;k<K;k++)D[k]+=(a[k]*a[k]+b[k]*b[k])*p[k];
+    for(const [a,b,u,v,p] of l)for(let k=0;k<K;k++){const m=p[k]/D[k];u[k]+=m*(a[k]*Er[k]+b[k]*Ei[k]);v[k]+=m*(a[k]*Ei[k]-b[k]*Er[k]);p[k]=A*(1-.5*m*(a[k]*a[k]+b[k]*b[k]))*p[k]+(1-A)*(u[k]*u[k]+v[k]*v[k])}
     // Reihum wird je ein Teilstück auf seine Länge gestutzt, alle auf einmal wäre für die Box zu viel.
-    {const t=this.dran=(this.dran+1)%T;this.zurueck(this.Wr[t],this.Wi[t]);re.fill(0,L);im.fill(0);F(re,im);this.Wr[t].set(re.subarray(0,K));this.Wi[t].set(im.subarray(0,K))}
+    {const t=this.dran=(this.dran+1)%T2,u=l[t][2],v=l[t][3];this.zurueck(u,v);re.fill(0,L);im.fill(0);F(re,im);u.set(re.subarray(0,K));v.set(im.subarray(0,K))}
     this.roh=this.e0.slice();return this.daempfe(gut?e:Float32Array.from(d),gut?y:y.fill(0));
+  }
+  quelle(n){const K=this.N/2+1,f=()=>Array.from({length:n},()=>new Float32Array(K)),q={n,ort:0,x0:new Float32Array(this.L),Xr:f(),Xi:f(),Wr:f(),Wi:f(),P:f()};for(const p of q.P)p.fill(this.P0??.2);return q}
+  /** hall: dieselben 512 Werte der eigenen Effekte, so verschoben, dass sie etwas vor ihrem Echo im Mikrofon liegen. Nur ihre Stärke je Frequenz zählt, darum darf die Laufzeit um einige Hundertstel danebenliegen. */
+  hallBild(e){
+    const {L,N,F,re,im,fen}=this,K=N/2+1;if(!e){this.H=null;this.hb=null;return}
+    if(!this.hb){this.hb=[];this.h0=new Float32Array(L);this.H=new Float32Array(K);this.hl=this.hl||new Float32Array(K).fill(.03)}
+    for(let i=0;i<L;i++){re[i]=this.h0[i]*fen[i];re[L+i]=e[i]*fen[L+i]}im.fill(0);F(re,im);const p=this.hb.length>4?this.hb.pop():new Float32Array(K);for(let k=0;k<K;k++)p[k]=re[k]*re[k]+im[k]*im[k];this.hb.unshift(p);this.h0.set(e);
+    this.H.fill(0);for(const q of this.hb)for(let k=0;k<K;k++)if(q[k]>this.H[k])this.H[k]=q[k];
   }
   zurueck(a,b){const {N,F,re,im}=this,K=N/2+1;for(let k=0;k<K;k++){re[k]=a[k];im[k]=-b[k]}for(let k=1;k<N/2;k++){re[N-k]=a[k];im[N-k]=b[k]}F(re,im);for(let i=0;i<N;i++)re[i]/=N}
   /** Was der Filter nicht erwischt, liegt dort, wo die Musik laut ist. Diese Frequenzen werden leiser. */
   daempfe(e,y){
     const {L,N,F,re,im,fen}=this,K=N/2+1;if(!this.rest){const r=this.e0.slice();this.e0.set(e);return r}
     const Q=this.Q||(this.Q=new Float32Array(K));for(let i=0;i<L;i++){re[i]=this.y0[i]*fen[i];re[L+i]=y[i]*fen[L+i]}im.fill(0);F(re,im);for(let k=0;k<K;k++)Q[k]=re[k]*re[k]+im[k]*im[k];
-    for(let i=0;i<L;i++){re[i]=this.e0[i]*fen[i];re[L+i]=e[i]*fen[L+i]}im.fill(0);F(re,im);const G=this.G||(this.G=new Float32Array(K)),l=this.leck;
-    for(let k=0;k<K;k++){const q=re[k]*re[k]+im[k]*im[k],v=q/(Q[k]+1e-9);l[k]=v<l[k]?l[k]*.9+v*.1:Math.min(1,l[k]*1.004+1e-5);const r=this.rest*l[k]*Q[k];G[k]=Math.max(.05,1-r/(q+1e-12))}
+    for(let i=0;i<L;i++){re[i]=this.e0[i]*fen[i];re[L+i]=e[i]*fen[L+i]}im.fill(0);F(re,im);const G=this.G||(this.G=new Float32Array(K)),l=this.leck,H=this.H,hl=this.hl,HR=this.HR??4;
+    for(let k=0;k<K;k++){const q=re[k]*re[k]+im[k]*im[k],v=q/(Q[k]+1e-9);l[k]=v<l[k]?l[k]*.9+v*.1:Math.min(1,l[k]*1.004+1e-5);let r=this.rest*l[k]*Q[k];if(H&&H[k]>1e-4){const c=q/H[k],h=hl[k];hl[k]=c<h?h*.8+c*.2:Math.min(1,h*1.003);r+=HR*hl[k]*H[k]}G[k]=Math.max(.05,1-r/(q+1e-12))}
     for(let k=0;k<K;k++){re[k]*=G[k];im[k]*=-G[k]}for(let k=1;k<N/2;k++){re[N-k]=re[k];im[N-k]=-im[k]}F(re,im);
     const r=new Float32Array(L);for(let i=0;i<L;i++){r[i]=this.aus0[i]+re[i]/N*fen[i];this.aus0[i]=re[L+i]/N*fen[L+i]}this.e0.set(e);this.y0.set(y);return r;
   }
@@ -492,6 +506,8 @@ const Mikro={
   /** zwei: linker und rechter Kanal getrennt, der rechte läuft über Zweitmikro. */
   async start(probe,zwei){
     this.stop();this.kanaele=zwei?2:1;const lauf=this.lauf;
+    // Wer allein ins Handy singt, braucht das Funkmikrofon nicht. Alles Weitere bleibt gleich.
+    {const h=!probe&&!zwei&&Handys.allein();if(h){this.vomHandy=h;this.verst=1;this.beginne(h.rate);h.hoer((x,weg)=>this.fuettere(x,weg));return}}
     const p=probe||D.geraet;this.verst=p.verst||1;
     if(G){
       if(!G.mikErlaubt()&&!(await this.frage()))throw new Error('Ohne Erlaubnis für das Mikrofon kann ich dich nicht hören.');
@@ -539,15 +555,15 @@ const Mikro={
   beginne(rate){
     if(this.kanaele===2&&this!==Zweitmikro){Zweitmikro.verst=this.verst;Zweitmikro.beginne(rate)}
     this.teiler=rate>=32000?2:1;this.rate=rate/this.teiler;this.zaehler=0;this.versatz=null;
-    this.fern=this===Mikro&&this.kanaele===1&&Ohr.da();if(this.fern){this.ohrnr=++Ohr.nr;this.ein=0;this.nachlauf=new Float32Array(0);Ohr.schick({art:'auf',nr:this.ohrnr,rate,teiler:this.teiler})}
+    this.fern=this!==Zweitmikro&&this.kanaele===1&&this.ohr.da();if(this.fern){this.ohrnr=++this.ohr.nr;this.ein=0;this.nachlauf=new Float32Array(0);this.ohr.schick({art:'auf',nr:this.ohrnr,rate,teiler:this.teiler})}
     this.zuletzt=jetzt();this.puffer=new Float32Array(0);this.folger=new Tonfolger(this.rate);this.grund=0;this.an=true;
   },
   hole(){
     const s=G.tonHolen();if(!s)return;
-    const i=s.indexOf('|'),weg=Number(s.slice(0,i))/this.teiler;
-    if(this.fern){Ohr.schick({art:'ton',nr:this.ohrnr,s:s.slice(i+1),weg,uhr:jetzt(),versatz:this.versatz,verst:this.verst,schwelle:Math.max(D.geraet.schwelle,this.grund||0)});return}
+    const [vorn,ton,hall]=s.split('|'),weg=Number(vorn)/this.teiler;
+    if(this.fern){this.ohr.schick({art:'ton',nr:this.ohrnr,s:ton,h:hall,fxweg:hall?LiveStimme.laufzeit():0,weg,uhr:jetzt(),versatz:this.versatz,verst:this.verst,schwelle:Math.max(D.geraet.schwelle,this.grund||0)});return}
     this.zaehler+=weg;
-    const b=atob(s.slice(i+1)),n=b.length>>1,x=new Float32Array(n);
+    const b=atob(ton),n=b.length>>1,x=new Float32Array(n);
     for(let k=0;k<n;k++){let v=b.charCodeAt(2*k)|b.charCodeAt(2*k+1)<<8;if(v>32767)v-=65536;x[k]=v/32768}
     if(this.kanaele===1){this.fuettere(x);return}
     Zweitmikro.zaehler+=weg;const l=new Float32Array(n>>1),r=new Float32Array(n>>1);for(let k=0;k<n>>1;k++){l[k]=x[2*k];r[k]=x[2*k+1]}this.fuettere(l);Zweitmikro.fuettere(r);
@@ -556,14 +572,14 @@ const Mikro={
   empfange(r){
     if(!this.an||!this.fern||r.nr!==this.ohrnr)return;this.zaehler+=r.weg;this.ein+=r.weg+r.n;const y=r.y,z=r.z||y,alt=this.nachlauf,neu=new Float32Array(alt.length+y.length);neu.set(alt);neu.set(y,alt.length);
     if(this.mitschnitt&&y.length&&this.mitschnitt.laenge<(this.mitschnitt.ganz?900:90)*this.rate){if(this.mitschnitt.ab==null)this.mitschnitt.ab=this.zaehler;this.mitschnitt.teile.push(this.mitschnitt.ganz?Int16Array.from(z,v=>klemme(v,-1,1)*32767):z.slice());this.mitschnitt.laenge+=y.length}
-    this.zaehler+=y.length;const abstand=r.uhr-this.ein/this.rate;this.versatz=this.versatz===null?abstand:Math.min(this.versatz+.0002,abstand);if(r.db!=null)Ohr.db=r.db;if(r.gefunden!==undefined)Ohr.gefunden=r.gefunden;
+    this.zaehler+=y.length;const abstand=r.uhr-this.ein/this.rate;this.versatz=this.versatz===null?abstand:Math.min(this.versatz+.0002,abstand);if(r.db!=null)this.ohr.db=r.db;if(r.gefunden!==undefined)this.ohr.gefunden=r.gefunden;
     const W=Math.round(FENSTER*this.rate),anfang=this.zaehler-neu.length;this.zuletzt=jetzt();
-    for(const f of r.l){const a=Math.round(f.t-W/2)-anfang,x=a>=0&&a+W<=neu.length?neu.subarray(a,a+W):null;f.t=f.t/this.rate+this.versatz;if(x){this.pfeifwacht(x,f.pegel,f.t);if(this.farbe)this.farbe(x,f)}f.t-=this.roh?0:verzugMs()/1000;for(const h of this.hoerer)h(f)}
-    this.nachlauf=neu.slice(Math.max(0,neu.length-Math.round(.35*this.rate)));Ohr.pruefe(r.uhr);
+    for(const f of r.l){const a=Math.round(f.t-W/2)-anfang,x=a>=0&&a+W<=neu.length?neu.subarray(a,a+W):null;f.t=f.t/this.rate+this.versatz;if(x){this.pfeifwacht(x,f.pegel,f.t);if(this.farbe)this.farbe(x,f)}f.t-=this.roh?0:this.ohr.verzug()/1000;for(const h of this.hoerer)h(f)}
+    this.nachlauf=neu.slice(Math.max(0,neu.length-Math.round(.35*this.rate)));this.ohr.pruefe(r.uhr);
   },
-  fuettere(x){
-    if(this.fern){const t=this.teiler,n=Math.floor(x.length/t),y=new Float32Array(n);for(let i=0;i<n;i++)y[i]=this.verst*(t===2?(x[2*i]+x[2*i+1])/2:x[i]);Ohr.schick({art:'ton',nr:this.ohrnr,x:y,weg:0,uhr:jetzt(),versatz:this.versatz,schwelle:Math.max(D.geraet.schwelle,this.grund||0)},[y.buffer]);return}
-    const t=this.teiler,v=this.verst,n=Math.floor(x.length/t),alt=this.puffer,neu=new Float32Array(alt.length+n);
+  fuettere(x,weg=0){
+    if(this.fern){const t=this.teiler,n=Math.floor(x.length/t),y=new Float32Array(n);for(let i=0;i<n;i++)y[i]=this.verst*(t===2?(x[2*i]+x[2*i+1])/2:x[i]);this.ohr.schick({art:'ton',nr:this.ohrnr,x:y,weg,uhr:jetzt(),versatz:this.versatz,schwelle:Math.max(D.geraet.schwelle,this.grund||0)},[y.buffer]);return}
+    this.zaehler+=weg;const t=this.teiler,v=this.verst,n=Math.floor(x.length/t),alt=this.puffer,neu=new Float32Array(alt.length+n);
     neu.set(alt);
     for(let i=0;i<n;i++)neu[alt.length+i]=v*(t===2?(x[2*i]+x[2*i+1])/2:x[i]);
     if(this.mitschnitt&&this.mitschnitt.laenge<(this.mitschnitt.ganz?900:90)*this.rate){if(this.mitschnitt.ab==null)this.mitschnitt.ab=this.zaehler;const teil=neu.subarray(alt.length);this.mitschnitt.teile.push(this.mitschnitt.ganz?Int16Array.from(teil,v=>klemme(v,-1,1)*32767):teil.slice());this.mitschnitt.laenge+=n}
@@ -584,13 +600,13 @@ const Mikro={
     (this.vorige=this.vorige||[]).push(x);if(this.vorige.length>4)this.vorige.shift();
     const l=this.folger.nimm(x,t,Math.max(D.geraet.schwelle,this.grund||0));if(!l.length)return;
     this.pfeifwacht(x,l[0].pegel,t);if(this.farbe)this.farbe(this.vorige[0],l[l.length-1]);
-    for(const f of l){f.t-=this.roh?0:verzugMs()/1000;for(const z of this.hoerer)z(f)}
+    for(const f of l){f.t-=this.roh?0:this.ohr.verzug()/1000;for(const z of this.hoerer)z(f)}
   },
   /** Was vor dem ersten Ton aus dem Lautsprecher ins Mikrofon kommt, soll nicht als Gesang zählen. Wer im Vorspiel mitsummt, darf die Schwelle aber nicht verderben. */
-  lerneGrund(pegel){const q=quantil(pegel,.8);this.grund=q?Math.min(q*1.25,STIMMPEGEL*(this.fern&&Ohr.db!=null?.15:.3)):0},
+  lerneGrund(pegel){const q=quantil(pegel,.8);this.grund=q?Math.min(q*1.25,STIMMPEGEL*(this.fern&&this.ohr.db!=null?.15:.3)):0},
   /** Stellt die Verstärkung nach jedem Durchgang nach, damit auch leises Singen beim nächsten Mal sicher ankommt. */
   lernePegel(rahmen){
-    const l=rahmen.filter(f=>f.m!==null).map(f=>f.pegel);if(l.length<80)return;
+    const l=rahmen.filter(f=>f.m!==null).map(f=>f.pegel);if(l.length<80||this.vomHandy||this.warHandy)return;
     const g=D.geraet,q=quantil(l,.5),k=klemme(STIMMPEGEL/q,.5,2);
     // Kaum lauter als das Vorspiel heißt: Das war der Lautsprecher, nicht die Stimme.
     if(k>1&&q<(this.grund||0)*2)return;
@@ -604,6 +620,7 @@ const Mikro={
   },
   stop(){
     this.an=false;this.lauf=(this.lauf||0)+1;clearInterval(this.uhr);
+    this.warHandy=!!this.vomHandy;if(this.vomHandy){this.vomHandy.hoer(null);this.vomHandy=null}
     if(G)G.tonStop();
     if(this.strom){
       this.knoten.forEach(k=>k.disconnect());
@@ -623,7 +640,7 @@ const Zweitmikro=Object.assign(Object.create(Mikro),{hoerer:new Set(),kanaele:1}
    Auf der Box rechnet das hier neben der Oberfläche her, damit weder das Bild stockt noch Töne verloren gehen. Die Klasse Ohrwerk läuft im Arbeiter, sonst nirgends. */
 class Ohrwerk{
   constructor(o){Object.assign(this,o);this.L=512;this.MR=32000;this.musik=[];this.von=0;this.auf({rate:48000,teiler:2})}
-  auf(m){this.nr=m.nr;this.teiler=m.teiler;this.rate=m.rate/m.teiler;this.zaehler=0;this.ein=0;this.puffer=new Float32Array(0);this.folger=new Tonfolger(this.rate);this.filter=null;this.fifo=new Float32Array(0);this.halb=null}
+  auf(m){this.nr=m.nr;this.teiler=m.teiler;this.rate=m.rate/m.teiler;this.zaehler=0;this.ein=0;this.puffer=new Float32Array(0);this.folger=new Tonfolger(this.rate);this.filter=null;this.fifo=new Float32Array(0);this.halb=null;this.fx=null;this.fxbis=-1;this.fxweg=null}
   /** Ein Stück Musik, einspurig mit 32 kHz. Alles vor mehr als 40 Sekunden wird vergessen. */
   musikTeil(m){if(m.neu){this.musik=[];this.von=0;this.los=null;this.beende()}this.musik.push(m.x)}
   beginn(m){
@@ -649,10 +666,24 @@ class Ohrwerk{
     for(let k=0;k<=N/2;k++){const x=ar[k]*br[k]+ai[k]*bi[k],y=ai[k]*br[k]-ar[k]*bi[k],m=Math.hypot(x,y)+1e-12,g=k>=von&&k<=bis&&br[k]*br[k]+bi[k]*bi[k]>e*1e-6?1/m:0;ar[k]=x*g;ai[k]=-y*g;if(k&&k<N/2){ar[N-k]=x*g;ai[N-k]=y*g}}
     F(ar,ai);let b=0,wo=0,s=0;for(let i=-K;i<=K;i++){const v=Math.abs(ar[(i+N)%N]);s+=v*v;if(v>b){b=v;wo=i}}return b>7.5*Math.sqrt(s/(2*K+1))?wo/R:null;
   }
+  /** Was die Box gerade an Hall und Echo ausgibt, Wert für Wert zum Mikrofon. Kommt erst ein paar Zehntel später wieder im Mikrofon an. */
+  hallTeil(s,ab,n,weg){
+    if(this.rate*this.teiler<32000)return;const b=atob(s),R=this.fx||(this.fx=new Float32Array(65536));let laut=false;
+    for(let i=0;i<n;i++){let v=2*i+1<b.length?b.charCodeAt(2*i)|b.charCodeAt(2*i+1)<<8:0;if(v>32767)v-=65536;if(v>30||v<-30)laut=true;R[ab+i&65535]=v/32768}
+    if(laut)this.fxbis=ab+n;
+    // Die geschätzte Laufzeit schwankt. Der Filter braucht eine feste, darum zählt erst eine deutliche Änderung.
+    if(this.fxweg===null||Math.abs(weg-this.fxweg)>.045)this.fxweg=weg;
+  }
+  /** Die Effekte zu den Mikrofonwerten ab n, 50 ms zu früh. So viel darf die Laufzeit danebenliegen. undefined: gerade sind keine da. */
+  hall(n,L){
+    if(!this.fx)return;const a=n-Math.round((this.fxweg-.05)*this.rate);if(a>this.fxbis+this.rate*.4||a+L>this.ein)return;
+    const x=new Float32Array(L);for(let i=0;i<L;i++)x[i]=this.fx[a+i&65535];return x;
+  }
   ton(m){
     if(m.x)return this.werte(m,m.x);const b=atob(m.s),t=this.teiler,vor=this.halb,o=vor===null?0:1,r=(b.length>>1)+o,n=Math.floor(r/t),x=new Float32Array(n),w=j=>{if(o&&!j)return vor;j-=o;const v=b.charCodeAt(2*j)|b.charCodeAt(2*j+1)<<8;return v>32767?v-65536:v};
     // Bei ungerader Länge bleibt ein Wert übrig. Ginge er verloren, liefen Musik und Mikrofon langsam auseinander.
     this.halb=t===2&&r%2?w(r-1):null;
+    if(m.h)this.hallTeil(m.h,Math.round(this.ein+m.weg),n,m.fxweg);else if(this.fx)for(let i=0;i<n;i++)this.fx[Math.round(this.ein+m.weg)+i&65535]=0;
     for(let i=0;i<n;i++)x[i]=m.verst/32768*(t===2?(w(2*i)+w(2*i+1))/2:w(i));return this.werte(m,x);
   }
   /** x: neue Werte mit der Rate der Tonsuche. */
@@ -668,7 +699,7 @@ class Ohrwerk{
         if(v!==null&&(q.spaeter?Math.abs(v-this.soll)>.004:v<.004||v>.075)){this.fest-=v-this.marge;const e0=this.filter.e0;this.filter=new Musikfilter(10,4,.999);this.filter.e0.set(e0);this.soll=this.marge}else if(v!==null)this.soll=v;
         if(!q.spaeter)this.gefunden=v===null?null:v-this.marge}}
       const L=this.L,f=new Float32Array(this.fifo.length+n);f.set(this.fifo);f.set(x,this.fifo.length);const k=Math.floor(f.length/L);y=new Float32Array(k*L);z=new Float32Array(k*L);let leer=this.frisch?0:1;
-      for(let i=0;i<k;i++){y.set(this.filter.block(this.bezug(ab-this.fifo.length+i*L,L),f.slice(i*L,i*L+L)),i*L);z.set(this.filter.roh,i*L)}
+      for(let i=0;i<k;i++){y.set(this.filter.block(this.bezug(ab-this.fifo.length+i*L,L),f.slice(i*L,i*L+L),this.hall(Math.round(ab-this.fifo.length+i*L),L)),i*L);z.set(this.filter.roh,i*L)}
       // Der erste Block nach dem Einschalten gehört noch niemandem.
       if(leer&&k){y=y.slice(L);z=z.slice(L);this.frisch=true}this.fifo=f.slice(k*L);
     }else{this.frisch=false;if(this.rest){y=new Float32Array(this.rest.length+n);y.set(this.rest);y.set(x,this.rest.length);z=y;this.rest=null}}
@@ -685,9 +716,9 @@ const Ohr={
     try{
       const code=`const hzZuMidi=${hzZuMidi},SPEKTRUM=${JSON.stringify(SPEKTRUM)},spektrumPuffer=new Map();${[spektrumPlan,genauer,tonkandidatenSpektrum,schnellFourier,Tonfolger,Musikfilter,Ohrwerk].join(';')};
         const o=new Ohrwerk({FENSTER:${FENSTER},SCHRITT:${SCHRITT},marge:.03});onmessage=e=>{const m=e.data;if(m.art==='ton'){if(m.nr!==o.nr)return;const r=o.ton(m);postMessage(r,r.z?[r.y.buffer,r.z.buffer]:[r.y.buffer])}else o[m.art](m)}`;
-      const w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));w.onmessage=e=>Mikro.empfange(e.data);
+      const w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));w.onmessage=e=>this.mik.empfange(e.data);
       // Fällt der Arbeiter aus, geht es ohne ihn weiter. Ein Lied ohne Töne wäre schlimmer als eines ohne Filter.
-      w.onerror=e=>{console.error('Ohr',e.message);e.preventDefault();w.terminate();this.werk=false;this.fehler=e.message;if(Mikro.fern){Mikro.fern=false}};this.werk=w;
+      w.onerror=e=>{console.error('Ohr',e.message);e.preventDefault();w.terminate();this.werk=false;this.fehler=e.message;this.mik.fern=false};this.werk=w;
     }catch(e){console.warn('Ohr',e);this.fehler=e.message}
     return !!this.werk;
   },
@@ -697,12 +728,19 @@ const Ohr={
   schick(m,t){if(this.werk)this.werk.postMessage(m,t||[])},
   musik(x,neu){if(this.da())this.schick({art:'musikTeil',x,neu},[x.buffer])},
   neuesLied(){this.zuviel=false;this.nachhinken=0;this.db=null;this.gefunden=undefined},
-  los(t){this.schick({art:'beginn',t,verzug:verzugMs()/1000});this.angenommen=verzugMs()},
+  /** Zu welchem Mikrofon dieses Ohr gehört. */
+  mik:Mikro,
+  verzug(){return verzugMs()},
+  los(t){this.angenommen=this.verzug();this.schick({art:'beginn',t,verzug:this.angenommen/1000})},
+  merkeVerzug(ms){D.geraet[Mikro.vomHandy||Mikro.warHandy?'verzughandy':G?'verzugspur':'verzug']=ms;D.geraet.verzugselbst=1},
   /** Nach dem Lied: Was das Vorspiel über die Verzögerung verraten hat, gilt ab dem nächsten. */
   aus(){
-    if(!this.werk)return;this.schick({art:'musikAus'});const v=this.gefunden;if(v==null||!isFinite(v))return;const neu=Math.round(this.angenommen+v*1000);this.gefunden=undefined;if(neu>5&&neu<600){D.geraet[G?'verzugspur':'verzug']=neu;D.geraet.verzugselbst=1}
+    if(!this.werk)return;this.schick({art:'musikAus'});const v=this.gefunden;if(v==null||!isFinite(v))return;const neu=Math.round(this.angenommen+v*1000);this.gefunden=undefined;if(neu>5&&neu<600)this.merkeVerzug(neu)
   }
 };
+Mikro.ohr=Ohr;
+/** Alle Ohren, die gerade zuhören. Jedes Mikrofon lernt den Raum für sich. */
+const Ohren={l:[Ohr],jedes(f){for(const o of this.l)f(o)}};
 
 /* ---------- Klang ---------- */
 const ZIRP=.12;
@@ -1018,16 +1056,16 @@ const Musikspur={
   geht(){return !!(G&&G.musikAuf)&&D.geraet.spur!==false},
   /** Im Browser spielt die Musik wie immer. Hier entsteht dieselbe noch einmal still, nur damit der Musikfilter weiß, was gerade klingt. */
   nurBezug(l,t0,laengster=0){
-    if(G||!l.length||!Ohr.da())return;this.aus();const nr=++this.nr;this.NACH=klemme(Math.ceil(laengster+1),5,16);this.still=true;l=[...l].sort((a,b)=>a[0]-b[0]);this.von=Math.min(0,l[0][0])-.1;this.l=l;this.i=0;this.k=0;this.rest=[0,1].map(()=>new Float32Array(this.NACH*this.RATE));this.langsam=0;this.nachklang=2;Ohr.neuesLied();
+    if(G||!l.length||!Ohr.da())return;this.aus();const nr=++this.nr;this.NACH=klemme(Math.ceil(laengster+1),5,16);this.still=true;l=[...l].sort((a,b)=>a[0]-b[0]);this.von=Math.min(0,l[0][0])-.1;this.l=l;this.i=0;this.k=0;this.rest=[0,1].map(()=>new Float32Array(this.NACH*this.RATE));this.langsam=0;this.nachklang=2;Ohren.jedes(o=>o.neuesLied());
     this.stueck(nr).then(()=>{if(nr===this.nr)this.los(this.t0??t0)}).catch(e=>console.warn('Bezug',e));this.t0=t0;
   },
   /** Die Band hat gewartet, Liedzeit null liegt jetzt woanders. */
-  schiebe(t0){if(this.still&&this.l){this.t0=t0;Ohr.los(t0+this.von)}},
+  schiebe(t0){if(this.still&&this.l){this.t0=t0;Ohren.jedes(o=>o.los(t0+this.von))}},
   /** Geänderte Strophen: Alles, was noch nicht gerechnet ist, wird ausgetauscht. */
   tausche(l){if(!this.still||!this.l)return;const ab=this.von+this.k*this.LANG;this.l=[...this.l.slice(0,this.i),...l.filter(x=>x[0]>=ab).sort((a,b)=>a[0]-b[0])]},
   /** l: [[Liedzeit, Funktion]]. Rechnet den Anfang vor. Danach muss los(t0) kommen. false: dieses Gerät kann es nicht. */
   async bereite(l,sag,laengster=0){
-    if(!this.geht()||!l.length)return false;this.aus();const nr=++this.nr;this.still=false;this.t0=null;Ohr.neuesLied();this.NACH=klemme(Math.ceil(laengster+1),5,16);l=[...l].sort((a,b)=>a[0]-b[0]);
+    if(!this.geht()||!l.length)return false;this.aus();const nr=++this.nr;this.still=false;this.t0=null;Ohren.jedes(o=>o.neuesLied());this.NACH=klemme(Math.ceil(laengster+1),5,16);l=[...l].sort((a,b)=>a[0]-b[0]);
     if(!G.musikAuf(this.RATE))return false;
     this.von=Math.min(0,l[0][0])-.1;this.l=l;this.i=0;this.k=0;this.rest=[0,1].map(()=>new Float32Array(this.NACH*this.RATE));this.langsam=0;
     if(sag)sag();await this.stueck(nr);if(nr!==this.nr)return false;
@@ -1041,7 +1079,7 @@ const Musikspur={
     }catch(e){console.warn('Musikdatei über die Spur',e);return null}
   },
   /** Liedzeit null soll zur Uhrzeit t0 aus dem Lautsprecher kommen. */
-  los(t0){const nr=this.nr;this.t0=t0;if(!this.still)G.musikLos((t0+this.von-jetzt())*1000);Ohr.los(t0+this.von);(async()=>{try{while(nr===this.nr&&this.i<this.l.length||nr===this.nr&&this.nachklang>0){
+  los(t0){const nr=this.nr;this.t0=t0;if(!this.still)G.musikLos((t0+this.von-jetzt())*1000);Ohren.jedes(o=>o.los(t0+this.von));(async()=>{try{while(nr===this.nr&&this.i<this.l.length||nr===this.nr&&this.nachklang>0){
       // Eine halbe Minute Vorsprung genügt. Dazwischen bleibt Luft für Mikrofon und Bild.
       while(nr===this.nr&&this.von+this.k*this.LANG-(jetzt()-this.t0)>(this.still?10:30))await warte(.5);
       // Mit Kopfhörern kommt keine Musik ins Mikrofon. Dann lohnt die Mühe nicht.
@@ -1056,17 +1094,17 @@ const Musikspur={
     this.nachklang=n?2:this.nachklang-1;const b=n?await c.startRendering():null;if(nr!==this.nr)return;
     const N=L*R,Z=this.NACH*R,q=[0,1].map(i=>{const alt=this.rest[i],x=b?b.getChannelData(i):new Float32Array(N+Z);for(let j=0;j<Z;j++)x[j]+=alt[j];const r=this.rest[i]=x.slice(N,N+Z),w=R*.3;for(let j=0;j<w;j++)r[Z-1-j]*=j/w;return x});
     // Die Lautsprecher sitzen im selben Gehäuse, links und rechts hört man kaum. Etwas enger gemischt, kennt der Musikfilter fast alles aus einer Spur.
-    {const m=new Float32Array(N),da=Ohr.da();for(let j=0;j<N;j++){const l=q[0][j],r=q[1][j],h=(l+r)/2;m[j]=h;if(da){q[0][j]=h+(l-h)*.3;q[1][j]=h+(r-h)*.3}}Ohr.musik(m,a===this.von)}
+    {const m=new Float32Array(N),da=Ohr.da();for(let j=0;j<N;j++){const l=q[0][j],r=q[1][j],h=(l+r)/2;m[j]=h;if(da){q[0][j]=h+(l-h)*.3;q[1][j]=h+(r-h)*.3}}Ohren.jedes(o=>o.musik(m.slice(),a===this.von))}
     this.langsam=Math.max(this.langsam,(jetzt()-ab)/L);
     if(this.still)return;
     // Sekunde für Sekunde hinüber, damit das Bild nicht stehen bleibt.
     for(let s=0;s<L;s++){const y=new Int16Array(2*R);for(let i=0;i<2;i++){const x=q[i];for(let j=0,o=s*R;j<R;j++){const v=x[o+j];y[2*j+i]=(v>.8?1-.04/(v-.6):v<-.8?-1-.04/(v+.6):v)*32700}}if(nr!==this.nr)return;G.musikTeil(in64(new Uint8Array(y.buffer)));await warte(0)}
   },
-  aus(){if(!this.an&&!this.l)return;this.nr++;this.an=false;if(this.still){this.still=false;this.l=null;this.rest=null;this.t0=null;Ohr.aus();return}try{const s=JSON.parse(G.musikStand()||'null');if(s)D.geraet.spurstand={...s,rechnen:+this.langsam.toFixed(2),filter:Ohr.db==null?null:+Ohr.db.toFixed(1),gefunden:Ohr.gefunden==null?null:Math.round(Ohr.gefunden*1000)}}catch(e){console.warn('Musikspur',e)}this.l=null;this.rest=null;G.musikAus();Ohr.aus()}
+  aus(){if(!this.an&&!this.l)return;this.nr++;this.an=false;if(this.still){this.still=false;this.l=null;this.rest=null;this.t0=null;Ohren.jedes(o=>o.aus());return}try{const s=JSON.parse(G.musikStand()||'null');if(s)D.geraet.spurstand={...s,rechnen:+this.langsam.toFixed(2),filter:Ohr.db==null?null:+Ohr.db.toFixed(1),gefunden:Ohr.gefunden==null?null:Math.round(Ohr.gefunden*1000)}}catch(e){console.warn('Musikspur',e)}this.l=null;this.rest=null;G.musikAus();Ohren.jedes(o=>o.aus())}
 };
 /** Verzögerung zwischen Singen und Ankommen in Millisekunden. Beide Wege zum Lautsprecher sind verschieden genau, darum zwei Werte. */
-function verzugMs(){
-  const g=D.geraet;if(!Musikspur.an)return g.verzug;if(g.verzugspur!=null)return g.verzugspur;
+function verzugMs(handy=!!(Mikro.vomHandy)){
+  const g=D.geraet;if(handy)return g.verzughandy??verzugMs(false)+25;if(!Musikspur.an)return g.verzug;if(g.verzugspur!=null)return g.verzugspur;
   // Noch nicht gemessen: Was der Soundcheck für hin und zurück braucht, weniger den Weg hinaus.
   const m=g.mikmess,hin=m&&(m.hin||(g.fxstand||{}).weg);return m&&hin?klemme((m.weg-hin+.025)*1000,20,200):80;
 }
@@ -1532,7 +1570,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='7.8.0';
+const FASSUNG='7.9.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -5059,7 +5097,7 @@ SEITEN.heute=()=>{
   const p=tagesplan(),off=p.schritte.find(s=>!s.fertig),n=trainingstage().length,f=folge(),w=WOCHEN[wochennr()%12],r=rang(S.xp);
   const fuell=el('i');fuell.style.transform=`scaleX(${r.bis?klemme((S.xp-r.ab)/(r.bis-r.ab),0,1):1})`;
   return el('div.heute',
-    el('section.stapel',Neu.karte(),
+    el('section.stapel',Neu.karte(),Probelauf.karte(),
       el('div.gruss',vogel(coachVogel(),'gross'),el('div.eng',el('h1',S.name?`Hallo ${S.name}`:'Hallo'),el('p',off?`Woche ${wochennr()+1}: ${w.n}. Ziel: ${w.z}.`:'Für heute bist du durch. Morgen geht es weiter.'))),
       el('ol.plan',p.schritte.map(s=>{const [name,tu]=planName(s.id);
         return el('li'+(s.fertig?'.fertig':''),el('button.reihe',{type:'button',onclick:()=>schrittStart(s)},zeichen(s.fertig?'haken':'leer'),el('span',el('b',name),el('span.leise.klein',s.fertig?'Erledigt':tu)),zeichen('weiter')))})),
@@ -5116,7 +5154,7 @@ async function spiele(a,o){
   const cv=el('canvas.bahn',{role:'img','aria-label':'Notenbahn mit Zieltönen und deiner Stimme'}),ton=el('div.tonname'),wort=el('div.wort','Mikrofon geht an'),punkte=el('b','0'),serie=el('span'),v=vogel(o.vogel||'melodie','sitzt');
   let bild=0,hoerer=null,ende=false,ketteWeg=null;
   const wer=el('div.wer'),text=o.textart?new Textzeilen(a.noten,{text:o.textart,verdeckt:o.verdeckt,rollen:o.rollen,wechsel:(w,n)=>{if(!o.namen)return;wer.replaceChildren(el('b',o.namen[w]||'Alle'),n!=null&&n!==w?el('span',` gleich: ${o.namen[n]||'Alle'}`):'');wer.style.background=FARBEN[w%8]}}):null;
-  raeumeAuf=()=>{ende=true;Klang.wacht(false);D.geraet.zuletzt={bremse:Bremse.stufe,lang:Math.round(Bremse.lang*1000),ton:Klang.aussetzer,spur:!!Musikspur.an};Publikum.ende();if(ketteWeg)ketteWeg();Funk.spielt=null;cancelAnimationFrame(bild);Mikro.hoerer.delete(hoerer);Mikro.stop();Mikro.mitschnitt=null;Klang.ruhe();if(o.ton){o.ton.pause();o.ton.src='';}};
+  raeumeAuf=()=>{const war=Funk.spielt&&Funk.spielt.lauf;ende=true;Klang.wacht(false);D.geraet.zuletzt={bremse:Bremse.stufe,lang:Math.round(Bremse.lang*1000),ton:Klang.aussetzer,spur:!!Musikspur.an};Publikum.ende();if(ketteWeg)ketteWeg();Funk.spielt=null;cancelAnimationFrame(bild);Mikro.hoerer.delete(hoerer);Mikro.stop();Mikro.mitschnitt=null;Klang.ruhe();if(o.ton){o.ton.pause();o.ton.src='';}if(war&&war.beginn!=null)Verlauf.nimm(war,jetzt()-war.beginn)};
   // Im Notenblatt stehen die Silben schon unter den Noten.
   const noten=o.notenlied&&S.profil.blattsicht&&!a.blind&&lesbar(o.notenlied,a),platz=el('div.bahnplatz',cv),griff=o.akkorde&&o.akkorde.length&&S.profil.akkordzeile!==false?akkordzeile(o.akkorde,0):null;
   // Effekte: erst planen, dann rechnen, solange die Band noch lädt.
@@ -5724,7 +5762,7 @@ SEITEN.party=()=>{
   const dazu=()=>{const n=neu.value.trim();if(!n)return;if(mitspieler().length>=20){melde('Mehr als 20 passen nicht.');return}gaeste.push(n);neu.value='';zeig();neu.focus()};
   if(!gaeste.length)gaeste=D.personen.filter(p=>p!==S&&p.name).map(p=>p.name).slice(0,7);
   zeig();
-  return el('div.stapel',kopfzeile('Party',knopf('Karaoke-Abend',()=>gehe('abend')),knopf('Mikrofon mit Effekten',()=>gehe('pult')),knopf('Schichten',()=>gehe('schichten')),knopf('Jeder ins eigene Handy',()=>gehe('gemeinsam')),G&&knopf('Handys verbinden',()=>gehe('funk')),knopf('Bestenliste',()=>gehe('besten'))),el('section.eng',el('h2','Wer macht mit?'),chips,el('form.zeile',{onsubmit:e=>{e.preventDefault();dazu()}},el('label.such',neu),el('button.knopf',{type:'submit'},'Dazuholen'))),
+  return el('div.stapel',kopfzeile('Party',knopf('Karaoke-Abend',()=>gehe('abend')),knopf('Mikrofon mit Effekten',()=>gehe('pult')),knopf('Schichten',()=>gehe('schichten')),G&&knopf('Handy als Mikrofon',()=>gehe('handymik')),knopf('Jeder ins eigene Handy',()=>gehe('gemeinsam')),G&&knopf('Handys verbinden',()=>gehe('funk')),knopf('Bestenliste',()=>gehe('besten'))),el('section.eng',el('h2','Wer macht mit?'),chips,el('form.zeile',{onsubmit:e=>{e.preventDefault();dazu()}},el('label.such',neu),el('button.knopf',{type:'submit'},'Dazuholen'))),
     el('section.eng',el('h2','Was spielt ihr?'),el('ul.liste.zweispaltig',SPIELE.map(([id,n,h,min,max,v])=>el('li',el('button.reihe.spiel',{type:'button',onclick:()=>{const z=mitspieler().length;if(z<min){melde(`Dafür braucht ihr mindestens ${min} Leute. Trag oben noch jemanden ein.`);neu.focus();return}partyStart(id)}},vogel(v),el('span',el('b',n),el('span.leise.klein',h)),zeichen('weiter')))))));
 };
 function partyStart(art,lied){
@@ -5737,7 +5775,7 @@ function partyStart(art,lied){
   if(art==='zeile'){quizZeile(party.namen);return}
   if(EIGENLAUF[art]){EIGENLAUF[art](party.namen);return}
   if(art==='fehler'){quizFehler(party.namen);return}
-  if(art==='duell'&&!D.geraet.zwei){gehe('zweimik');return}
+  if(art==='duell'&&!D.geraet.zwei&&!Handys.l.length){gehe(G?'handymik':'zweimik',true);return}
   if(art==='kara'){gehe('partykara');return}
   if(lied)partyLos();else gehe('partylied');
 }
@@ -5757,9 +5795,9 @@ function partyLos(){
     const a=singAblauf(l),t=[P.namen.filter((_,i)=>i%2===0),P.namen.filter((_,i)=>i%2)],n=['Team Specht','Team Eule'];
     vorAnsage(`${n[0]} gegen ${n[1]}`,`${n[0]}: ${t[0].join(', ')}. ${n[1]}: ${t[1].join(', ')}. Jede Zeile wechselt die Seite.`,()=>spiele(a,{...grund,vogel:'takt',rollen:i=>i%2,namen:n,fertig:(r,lauf)=>{merkeParty(r,lauf);gehe('sieger',n.map((x,i)=>({name:x,punkte:r.je[i]?r.je[i].punkte:0})),l.titel)}}));
   }else if(P.art==='einmik'){
-    vorAnsage(`${P.namen[0]} und ${P.namen[1]}`,`${P.namen[0]} singt die Melodie, ${P.namen[1]} die zweite Stimme darunter. Beide dicht an dasselbe Mikrofon.`,()=>duettEinMikro(l,st,P.namen,raus));
+    vorAnsage(`${P.namen[0]} und ${P.namen[1]}`,`${P.namen[0]} singt die Melodie, ${P.namen[1]} die zweite Stimme darunter. ${Handys.duell(P.namen)?Handys.ansage(P.namen):'Beide dicht an dasselbe Mikrofon.'}`,()=>duettEinMikro(l,st,P.namen,raus));
   }else if(P.art==='duell'){
-    vorAnsage(`${P.namen[0]} gegen ${P.namen[1]}`,`${P.namen[0]} nimmt Mikrofon eins, ${P.namen[1]} Mikrofon zwei. Ihr singt zusammen.`,()=>duell(l,st,P.namen,raus));
+    vorAnsage(`${P.namen[0]} gegen ${P.namen[1]}`,Handys.ansage(P.namen),()=>duell(l,st,P.namen,raus));
   }else if(P.art==='weiter'){
     const a=singAblauf(l),n=new Set(a.noten.map(x=>x.satz)).size,rolle=[];let k=Math.floor(Math.random()*P.namen.length);
     for(let i=0;i<n;i++){rolle.push(k);if(Math.random()<.65||rolle.slice(-2).every(x=>x===k)&&rolle.length>1){let x;do x=Math.floor(Math.random()*P.namen.length);while(x===k);k=x}}
@@ -5950,7 +5988,7 @@ function einstellungen(){
       schieber('Lautstärke der App',g.lautstaerke,.1,1,.1,v=>Math.round(v*100)+' %',v=>{g.lautstaerke=v;sichere();Klang.wecke().then(()=>Klang.ton(57,jetzt()+.05,.4))})),
     el('section.stapel',el('div.eng',el('h3','Messungen'),el('ul.liste',messung('Mikrofon',G?`${q?q[1]:''}, ${ARTEN[g.art]||'Eingang automatisch'}`:'Browser-Mikrofon','mikro'),messung('Ruhe',`Schwelle ${(g.schwelle*100).toFixed(1).replace('.',',')} %`,'ruhe'),messung('Stimmumfang',`${notenname(p.tief)} bis ${notenname(p.hoch)}${p.umfangGemessen?'':', geschätzt'}`,'umfang'),messung('Einstufung',STUFEN[p.stufe].name,'stufe'),messung('Verzögerung',`${g.verzug} Millisekunden${g.verzugspur!=null?`, zur Musik ${g.verzugspur}`:''}`,'verzug'),el('li',el('button.reihe.ohne',{type:'button',onclick:()=>gehe('zweimik')},el('span',el('b','Zwei Mikrofone'),el('span.leise.klein',g.zwei?'Kommen getrennt an':'Für das Duell, noch nicht geprüft')),zeichen('weiter'))))),
       Neu.block(),
-      el('div.eng',el('h3','Klappt etwas nicht?'),el('p.leise','Die Geräteprüfung zeigt, was Mikrofon, Ton und KaraFun auf deiner Box tun.'),el('div',knopf('Gerät prüfen',()=>gehe('pruefung')))),
+      el('div.eng',el('h3','Klappt etwas nicht?'),el('p.leise','Die Geräteprüfung zeigt, was Mikrofon, Ton und KaraFun auf deiner Box tun.'),el('div.zeile',G&&knopf('Probelauf',()=>gehe('probelauf')),knopf('Gerät prüfen',()=>gehe('pruefung')))),
       el('div.eng',el('h3','Sicherung'),el('p.leise','Der Fortschritt liegt nur auf diesem Gerät. Die Sicherung enthält auch deine eigenen Lieder und Texte, nur keine Musikdateien.'),el('div.zeile',knopf('Sicherung speichern',sicherung),knopf('Sicherung laden',()=>datei.click()),datei,dateiKnopf('Fortschritt dazuholen',async d=>{let o;try{o=pruefeStand(JSON.parse(await d.text()))}catch(e){throw new Error('Das ist keine Stimmwerk-Sicherung.')}let n=0;for(const x of o.personen){const p=x.name&&personNamens(x.name);if(p)n+=vereineFortschritt(p,x)}sichere();gehe('ich','einst');melde(n?`${n} ${n===1?'Durchgang':'Durchgänge'} dazugekommen.`:'Darin war nichts Neues zu den Personen auf diesem Gerät.')})),el('p.klein.leise','„Sicherung laden“ ersetzt alles auf diesem Gerät. „Fortschritt dazuholen“ nimmt nur die Durchgänge der Personen dazu, die es hier schon gibt, zum Beispiel aus der Datei von der Box.'),window.BEILAGEN&&el('div',knopf('Mit der Box abgleichen',()=>gehe('box')))),
       el('details',el('summary','Datenschutz'),el('div.eng.klein.leise',el('p','Name, Fortschritt, Aufnahmen und eigene Lieder bleiben auf diesem Gerät. Auch beim Einlesen rechnet dein Gerät selbst. Stimmwerk schickt nichts davon weg, zählt keine Besuche und setzt keine Cookies.'),window.BEILAGEN&&el('p','Die Seite liegt bei GitHub Pages. GitHub sieht beim Laden deine Internetadresse, wie jede Seite im Netz. Löschst du im Browser die Daten dieser Seite, ist auch dein Fortschritt weg. Sichere ihn vorher.'),el('p','Andere Anbieter fragt Stimmwerk erst, wenn du es willst: KaraFun beim Steuern und Suchen, GitHub, Wikimedia und Openverse bei Liedern aus dem Netz.'))),
       el('details',el('summary','Quellen und Lizenzen'),el('div.eng.klein.leise',el('p','Schrift: Caprasimo von Phaedra Charles und Flavia Zimbardi, SIL Open Font License.'),el('p','Alte Melodien: Essener Volksliedsammlung (Helmut Schaffrath, Ewa Dahlig-Turek), ABC-Fassung von Seymour Shlien, über music21. Nur für nicht gewerbliche Nutzung.'),el('p','Sprecherstimmen: künstlich erzeugt mit Supertonic 3 von Supertone, MIT-Lizenz.'),el('p','QR-Code: qrcode-generator von Kazuhiko Arase, MIT-Lizenz.'),el('p','Kunstlieder: OpenScore Lieder Corpus, CC0.'),el('p','Englische Lieder und vierstimmige Sätze: Benjamin Bloomfield, lilypond-songs, gemeinfrei.'),el('p','Hörwerk: Spleeter von Deezer und Whisper von OpenAI, beide MIT-Lizenz. Am PC trennen Modelle aus Ultimate Vocal Remover (UVR) von Anjok07, aufufr und TRvlvr, nach dem MDX-Net-Verfahren von KUIELab. Tonhöhen: SwiftF0 von Lars Nieradzik, MIT-Lizenz. Personen unterscheiden: WeSpeaker, Apache-2.0, trainiert mit VoxCeleb, CC BY 4.0. Gerechnet wird mit sherpa-onnx (Apache-2.0) und ONNX Runtime (MIT).'),el('p','Aufnahmen: UltraStar-Deluxe/songs, Lizenz und Künstler stehen bei jedem Lied.'))),
@@ -7288,14 +7326,14 @@ SEITEN.zweimik=()=>{
 };
 /** Zwei singen dasselbe zur selben Zeit, oben die eine Stimme, unten die andere. */
 async function duell(l,st,namen,raus){
-  verlasse();document.body.className='voll';ort=['spiel'];const a=singAblauf(l),z=D.geraet.zwei,mass=massstab(st),quellen=z.links===0?[Mikro,Zweitmikro]:[Zweitmikro,Mikro];
+  verlasse();document.body.className='voll';ort=['spiel'];const a=singAblauf(l),mit=Handys.duell(namen),z=mit?null:D.geraet.zwei,mass=massstab(st),quellen=mit||(z.links===0?[Mikro,Zweitmikro]:[Zweitmikro,Mikro]);
   const cv=[0,1].map(i=>el('canvas.bahn',{role:'img','aria-label':`Stimme von ${namen[i]}`})),pkt=[0,1].map(()=>el('b','0')),text=new Textzeilen(a.noten,{}),fx=duellEffekte(a,l);let bild=0,ende=false,hoerer=[];
-  raeumeAuf=()=>{ende=true;cancelAnimationFrame(bild);quellen.forEach((q,i)=>q.hoerer.delete(hoerer[i]));Mikro.stop();Klang.ruhe()};
+  raeumeAuf=()=>{ende=true;cancelAnimationFrame(bild);quellen.forEach((q,i)=>{q.hoerer.delete(hoerer[i]);if(q.vonHandy)q.stop()});Mikro.stop();Klang.ruhe()};
   const reihe=i=>{const n=el('div.wer',namen[i],' ',pkt[i]);n.style.background=FARBEN[i];return el('div.duellreihe',n,cv[i])};
   setze(el('div.buehne.duell',fx.cv,el('div.kopf',el('h2',l.titel),knopf('Abbrechen',raus)),reihe(0),reihe(1),text.knoten));
   const stil=stilFuer(S.profil.begleitung,l);
-  try{await Klang.wecke();await Band.lade(instrumente(stil));if(ende)return;await Mikro.start(z,true)}catch(e){if(!ende){raus();melde(e.message)}return}
-  if(ende){Mikro.stop();return}
+  try{await Klang.wecke();await Band.lade(instrumente(stil));if(ende)return;if(!mit)await Mikro.start(z,true);else for(const q of mit)await q.start(q===Mikro?D.geraet:undefined)}catch(e){if(!ende){raus();melde(e.message)}return}
+  if(ende){quellen.forEach(q=>q.vonHandy&&q.stop());Mikro.stop();return}
   const pl=a.klicks.map(([k,h])=>[k,x=>Klang.klick(x,h)]);if(S.profil.leit)a.noten.forEach(n=>pl.push([n.t,x=>Klang.ton(n.m,x,n.d,null,S.profil.leit)]));
   const t0=await bandStart([...pl,...arrangiere(a,stil),...fx.klaenge()]);if(ende){Klang.ruhe();return}const lauf=[0,1].map(()=>new Lauf(a,t0)),bahn=lauf.map((x,i)=>new Bahn(cv[i],x,{ohneText:true}));
   hoerer=lauf.map(x=>f=>x.nimm(f));quellen.forEach((q,i)=>q.hoerer.add(hoerer[i]));
@@ -7885,6 +7923,7 @@ function pruefText(){
     for(const e of letzteSuche)z.push(`  ${quellenname(e.quelle)} / ${ARTEN[e.art]||(e.art?'Art '+e.art:'automatisch')}: ${e.zu?'geht nicht auf':`${alsDb(e.laut)}, Ton erkannt ${Math.round(e.klar*100)} %`}`);
     if(atemprobe)z.push(atemprobe);
     {const m=g.mikmess,l=g.fxstand;if(m)z.push(`Effekte: ${Math.round(m.weg*1000)} ms Laufzeit, Schleife ${m.schleife.toFixed(2)}, höchstens ${m.hoechstens.toFixed(2)}`);if(l)z.push(`Effekte zuletzt: Weg ${Math.round(l.weg*1000)} ms, ${l.rate} Hz, Vorrat ${l.vorrat??'?'} ms, ${l.leer??'?'} Mal leer, ${l.verloren} ms weggelassen, Rechenzeit ${Math.round((l.last||0)*100)} %, höchstens ${Math.round((l.spitze||0)*100)} %, Pfiffe ${l.pfiffe}`);if(g.zuletzt&&g.zuletzt.spur&&g.spurstand)z.push(`Musikspur: ${g.spurstand.leer} Mal leer, ${g.spurstand.fehlt} ms gefehlt, ${g.spurstand.spaet} ms zu spät begonnen, ${g.spurstand.daneben} ms daneben, ${g.spurstand.gestellt} Mal nachgestellt, Rechnen ${Math.round(g.spurstand.rechnen*100)} % der Zeit, Verzögerung ${g.verzugspur??'nicht gemessen'}${g.verzugselbst?' (beim Singen gemessen)':''}, Musik aus dem Mikrofon gerechnet: ${g.spurstand.filter==null?'nein':g.spurstand.filter+' dB'}${Ohr.werk?`, Tonsuche ${Math.round(Ohr.nachhinken*1000)} ms hinterher`:', Tonsuche ohne eigenen Kern'}${Ohr.fehler?', Ohr: '+Ohr.fehler:''}`);if(g.zuletzt)z.push(`Letztes Lied: Bilder Stufe ${g.zuletzt.bremse}, längste Pause ${g.zuletzt.lang} ms, Musik ${g.zuletzt.ton} Mal ausgesetzt, Tonpuffer ${Math.round((g.tonpuffer||.1)*1000)} ms`)}
+    if(Probelauf.text())z.push(Probelauf.text());if((g.verlauf||[]).length)z.push('Letzte Lieder:\n'+Verlauf.text().join('\n'));
     if((D.geraet.kflog||[]).length)z.push('KaraFun zuletzt:\n  '+D.geraet.kflog.slice(-24).join('\n  '));
     if(G)try{z.push(G.pruefbericht())}catch(e){z.push('Gerätebericht: '+e.message)}
     return z.join('\n');
@@ -9871,7 +9910,7 @@ SEITEN.tasten=()=>{
 
 /* ---------- Zwei Stimmen, ein Mikrofon ----------
    Mischt die Box beide Funkmikrofone, hört Stimmwerk trotzdem beide Stimmen heraus, solange sie verschiedene Töne singen. */
-SPIELE.splice(5,0,['einmik','Zweistimmig, ein Mikrofon','Einer singt die Melodie, einer die zweite Stimme. Beide zugleich in dasselbe Mikrofon, jeder mit eigenen Punkten.',2,2,'ohr']);
+SPIELE.splice(5,0,['einmik','Zweistimmig','Einer singt die Melodie, einer die zweite Stimme, jeder mit eigenen Punkten. Ein Mikrofon reicht, mit einem Handy dazu wird es genauer.',2,2,'ohr']);
 /** Hört laufend mit und verteilt die gefundenen Töne auf zwei Ziele. ziel(t) liefert [Höhe oder null, Höhe oder null]. */
 class Zweihoerer{
   constructor(ziel,nimm){this.ziel=ziel;this.nimm=nimm;this.puffer=new Float32Array(0)}
@@ -9888,14 +9927,16 @@ class Zweihoerer{
 }
 async function duettEinMikro(l,st,namen,raus){
   verlasse();document.body.className='voll';ort=['spiel'];const a=singAblauf(l),b={...a,noten:zweiteStimme(a).map((n,i)=>({...n,m:n.m>=a.noten[i].m-2?n.m-12:n.m}))},mass=massstab(st);
-  const cv=[0,1].map(i=>el('canvas.bahn',{role:'img','aria-label':`Stimme von ${namen[i]}`})),pkt=[0,1].map(()=>el('b','0')),text=new Textzeilen(a.noten,{}),fx=duellEffekte(a,l);let bild=0,ende=false;
-  raeumeAuf=()=>{ende=true;cancelAnimationFrame(bild);Mikro.farbe=null;Mikro.stop();Klang.ruhe()};
+  const mit=Handys.duell(namen),cv=[0,1].map(i=>el('canvas.bahn',{role:'img','aria-label':`Stimme von ${namen[i]}`})),pkt=[0,1].map(()=>el('b','0')),text=new Textzeilen(a.noten,{}),fx=duellEffekte(a,l);let bild=0,ende=false,hoerer=[];
+  raeumeAuf=()=>{ende=true;cancelAnimationFrame(bild);Mikro.farbe=null;if(mit)mit.forEach((q,i)=>{q.hoerer.delete(hoerer[i]);if(q.vonHandy)q.stop()});Mikro.stop();Klang.ruhe()};
   const reihe=i=>{const n=el('div.wer',`${namen[i]}, ${i?'zweite Stimme':'Melodie'} `,pkt[i]);n.style.background=FARBEN[i];return el('div.duellreihe',n,cv[i])};
   setze(el('div.buehne.duell',fx.cv,el('div.kopf',el('h2',l.titel),knopf('Abbrechen',raus)),reihe(0),reihe(1),text.knoten));const stil=stilFuer(S.profil.begleitung,l);
-  try{await Klang.wecke();await Band.lade([...instrumente(stil),'klarinette','floete']);if(ende)return;await Mikro.start()}catch(e){if(!ende){raus();melde(e.message)}return}if(ende){Mikro.stop();return}
+  try{await Klang.wecke();await Band.lade([...instrumente(stil),'klarinette','floete']);if(ende)return;if(mit)for(const q of mit)await q.start(q===Mikro?D.geraet:undefined);else await Mikro.start()}catch(e){if(!ende){raus();melde(e.message)}return}if(ende){if(mit)mit.forEach(q=>q.vonHandy&&q.stop());Mikro.stop();return}
   const pl=a.klicks.map(([k,q])=>[k,x=>Klang.klick(x,q)]);for(const [i,x] of [a,b].entries())if(S.profil.leit)x.noten.forEach(n=>pl.push([n.t,z=>Band.ton(i?'floete':'klarinette',n.m,z,n.d,S.profil.leit*.32,i?.4:-.4,.1)]));
   const t0=await bandStart([...pl,...arrangiere(a,stil),...fx.klaenge()]);if(ende){Klang.ruhe();return}const lauf=[a,b].map(x=>new Lauf(x,t0)),bahn=lauf.map((x,i)=>new Bahn(cv[i],x,{ohneText:true})),dran=(x,t)=>{const T=t-t0,n=x.noten.find(q=>T<q.t+q.d+.1);return n&&T>n.t-.15?n.m:null};
-  const h=new Zweihoerer(t=>[dran(a,t),dran(b,t)],(p,q)=>{lauf[0].nimm(p);lauf[1].nimm(q)});Mikro.farbe=(x,f)=>{h.hoer(x,{...f,t:f.t-(Mikro.roh?0:verzugMs()/1000)},Mikro.rate)};
+  // Hat jeder sein eigenes Mikrofon, muss niemand die Stimmen auseinanderhalten.
+  if(mit){hoerer=lauf.map(x=>f=>x.nimm(f));mit.forEach((q,i)=>q.hoerer.add(hoerer[i]))}
+  const h=new Zweihoerer(t=>[dran(a,t),dran(b,t)],(p,q)=>{lauf[0].nimm(p);lauf[1].nimm(q)});if(!mit)Mikro.farbe=(x,f)=>{h.hoer(x,{...f,t:f.t-(Mikro.roh?0:verzugMs()/1000)},Mikro.rate)};
   let nr=0;
   (function mal(){const t=jetzt();bahn.forEach(x=>x.male(t));fx.male(t-t0);text.folge(t-t0);if(++nr%8===0)lauf.forEach((x,i)=>{x.pruefeSatz(t,mass);pkt[i].textContent=zahl(Math.round(x.stand/10)*10)});
     if(t-t0>a.ende+verzugMs()/1000){const r=lauf.map((x,i)=>bewerteNoten([a,b][i].noten.map(n=>({...n})),x.inNotenzeit(),mass));verlasse();merkeParty(r[0],lauf[0]);gehe('sieger',namen.map((n,i)=>({name:n,punkte:r[i].punkte})),`Zweistimmig: ${l.titel}`);return}bild=requestAnimationFrame(mal)})();
@@ -10842,12 +10883,12 @@ const LiveStimme={
   laeuft:false,hand:new Map(),letzte:'',
   /** Wie die Stimme herauskommt. Box: an oder aus. Sonst: kopf (Kopfhörer), laut (Lautsprecher) oder aus. */
   weg(){const g=D.geraet;return G?G.fxAn&&g.mikfx!==false?'box':'':g.kopffx||''},
-  gilt(){const e=S.profil.effekte||{};return e.an!==false&&(e.arten||{}).stimme!==false&&!!this.weg()},
+  gilt(){const e=S.profil.effekte||{};return e.an!==false&&(e.arten||{}).stimme!==false&&!!this.weg()&&!Mikro.vomHandy},
   /** Seit dem Soundcheck kann der Vorrat gewachsen sein, das zählt mit. */
   laufzeit(){const m=D.geraet.mikmess;return m&&m.weg?Math.max(.03,m.weg+(m.hin&&this.gemessen?this.gemessen-m.hin:0)):this.gemessen||.09},
   gesamt(){const g=D.geraet,m=g.mikmess,l=g.mikfxlaut??1,max=m?Math.max(.1,m.hoechstens*2.2):1.6;return Math.min(max,2.2*l)},
   async start(){
-    this.aus();const w=this.weg();if(!w||!Mikro.an)return false;this.letzte='';this.gemessen=0;
+    this.aus();const w=this.weg();if(!w||!Mikro.an||Mikro.vomHandy)return false;this.letzte='';this.gemessen=0;
     if(w==='box'){if(!G.fxAn(Mikro.verst||1,D.geraet.schwelle*.8))return false;this.laeuft=true;this.uhr=setInterval(()=>this.blick(),1500);setTimeout(()=>this.blick(),400);return true}
     if(!Mikro.knoten||!Mikro.knoten[0])return false;const c=Klang.ctx(),quelle=Mikro.knoten[0];
     if(!this.modul){const code=StimmeffektJS.toString()+';registerProcessor("effekt",class extends AudioWorkletProcessor{constructor(o){super();this.s=new StimmeffektJS(sampleRate);this.s.schwelle=o.processorOptions.schwelle;this.n=0;this.port.onmessage=e=>{if(e.data.aus)this.weg=true;else this.s.setze(e.data.w,e.data.ab)}}process(e,a){if(this.weg)return false;const x=e[0][0],o=a[0];if(x)this.s.rechne(x,o[0],o[1]||new Float32Array(x.length));if(++this.n%200===0)this.port.postMessage({pegel:this.s.pegel,pfiffe:this.s.pfiffe,sicher:this.s.sicher});return true}})';
@@ -11207,6 +11248,142 @@ function tonversatz(x,R,halb){
     vor=best;for(let i=0;i<W;i++){const q=best+i*v,j=Math.floor(q),w=q-j;y[o+i]+=((x[j]||0)*(1-w)+(x[j+1]||0)*w)*(.5-.5*Math.cos(2*Math.PI*(i+.5)/W))}}
   return y;
 }
+
+/* ---------- Handy als Mikrofon ----------
+   Das Handy schickt nur Ton, gerechnet wird hier. So lernt auch dieses Mikrofon den Raum kennen und die Musik fällt heraus.
+   Ein iPhone gibt sein Mikrofon nur sicheren Seiten, die Box ist keine. Darum läuft mikrofon.html im Netz, und nur der Händedruck geht über eine kleine Seite der Box. Der Ton selbst bleibt im WLAN. */
+class Handymik{
+  constructor(id,name,pc){
+    this.id=id;this.name=name;this.pc=pc;this.rate=24000;this.weg=0;
+    const ohr=this.ohr=Object.assign(Object.create(Ohr),{werk:null,nr:0,fehler:'',db:null,gefunden:undefined,zuviel:false,nachhinken:0,verzug:()=>verzugMs(true),merkeVerzug:ms=>D.geraet.verzughandy=ms}),ich=this;
+    this.mik=Object.assign(Object.create(Mikro),{ohr,hoerer:new Set(),farbe:null,mitschnitt:null,vorige:null,pfiff:0,gewarnt:0,vonHandy:this,vomHandy:null,warHandy:false,an:false,kanaele:1,verst:1,
+      async start(){if(!ich.da())throw new Error(`Das Handy von ${ich.name} ist nicht mehr verbunden.`);if(!Ohren.l.includes(ohr))Ohren.l.push(ohr);this.beginne(ich.rate);ich.hoer((x,weg)=>this.fuettere(x,weg))},
+      // Nur wer gerade singt, bekommt die Musik zum Abziehen. Sonst sammelte sie sich im Speicher.
+      stop(){if(!this.an)return;this.an=false;ich.hoer(null);ohr.aus();Ohren.l=Ohren.l.filter(o=>o!==ohr)}});ohr.mik=this.mik;
+  }
+  da(){return !!this.dc&&this.dc.readyState==='open'}
+  sag(x){if(this.da())this.dc.send(JSON.stringify(x))}
+  /** Das Handy schickt nur, solange hier jemand zuhört. */
+  hoer(ziel){if(!ziel===!this.ziel){this.ziel=ziel;return}this.ziel=ziel;this.sag({hoert:!!ziel})}
+  kommt(d){
+    if(typeof d==='string'){let m;try{m=JSON.parse(d)}catch(e){return}if(m.rate>=8000&&m.rate<=48000)this.rate=m.rate;if(typeof m.name==='string'&&m.name.trim()){this.name=Funk.kurz(m.name,16);Handys.zeig()}return}
+    if(!this.ziel||!(d instanceof ArrayBuffer)||d.byteLength<4||d.byteLength>16384||d.byteLength%2)return;const s=new Int16Array(d),x=new Float32Array(s.length-1);for(let i=0;i<x.length;i++)x[i]=s[i+1]/32768;this.ziel(x,Math.max(0,s[0]));
+  }
+  ende(){if(this.schluss)return;this.schluss=true;try{this.pc.close()}catch(e){console.warn(e)}if(this.ohr.werk){this.ohr.werk.terminate();this.ohr.werk=false}Ohren.l=Ohren.l.filter(o=>o!==this.ohr);Handys.l=Handys.l.filter(h=>h!==this);Handys.zeig()}
+}
+const Handys={
+  l:[],HOECHSTENS:2,
+  zeig(){if(this.male)this.male()},
+  /** Das Handy, in das allein gesungen wird, oder null für das Funkmikrofon. */
+  allein(){return this.l.find(h=>h.allein&&h.da())||null},
+  /** Wer nimmt was? null, wenn kein Handy da ist und beide Funkmikrofone gebraucht werden. */
+  duell(namen){
+    const l=this.l.filter(h=>h.da());if(!l.length)return null;const gleich=(h,n)=>h&&h.name.toLowerCase()===String(n).toLowerCase();
+    if(l.length>1)return (gleich(l[0],namen[1])||gleich(l[1],namen[0])?[l[1],l[0]]:[l[0],l[1]]).map(h=>h.mik);
+    return gleich(l[0],namen[0])?[l[0].mik,Mikro]:[Mikro,l[0].mik];
+  },
+  ansage(n){const q=this.duell(n);if(!q)return `${n[0]} nimmt Mikrofon eins, ${n[1]} Mikrofon zwei. Ihr singt zusammen.`;const was=i=>q[i].vonHandy?`singt ins Handy${q[i].vonHandy.name.toLowerCase()===n[i].toLowerCase()?'':` von ${q[i].vonHandy.name}`}`:'nimmt das Funkmikrofon';return `${n[0]} ${was(0)}, ${n[1]} ${was(1)}. Ihr singt zusammen. Haltet beides nah an den Mund.`},
+  link(){const b=funk&&Box.lies(funk.adresse);return b?`${HANDYSEITE}mikrofon.html#${b.adresse.replace(/[.:]/g,'-')}.${funk.code}`:''},
+  /** Händedruck: Angebot vom Handy, Antwort von hier. */
+  async verbinde({sdp,name,id}){
+    if(!window.RTCPeerConnection)throw new Error('Die Box kann das noch nicht. Aktualisiere „Android System WebView“.');
+    sdp=String(sdp||'');if(!sdp.startsWith('v=0')||sdp.length>20000||/^m=(audio|video)/m.test(sdp))throw new Error('Diese Verbindung verstehe ich nicht.');
+    id=Funk.kurz(id,24);const alt=this.l.find(h=>h.id===id);if(alt)alt.ende();if(this.l.length>=this.HOECHSTENS){const tot=this.l.find(h=>!h.da());if(!tot)throw new Error('Es sind schon zwei Handys verbunden.');tot.ende()}
+    const pc=new RTCPeerConnection(),h=new Handymik(id,Funk.kurz(name,16)||'Gast',pc);h.allein=!!(alt&&alt.allein);this.l.push(h);
+    pc.ondatachannel=e=>{const dc=h.dc=e.channel;dc.binaryType='arraybuffer';dc.onmessage=m=>h.kommt(m.data);const auf=()=>{if(h.offen)return;h.offen=true;h.sag({hoert:!!h.ziel,box:S.name||''});this.zeig();if(!nachVorn&&!document.querySelector('.bahn')){melde(`Das Handy von ${h.name} ist jetzt ein Mikrofon.`);Klang.wecke().then(()=>Klang.signal('gut'))}};dc.onopen=auf;if(dc.readyState==='open')auf();
+      dc.onclose=()=>{if(!h.schluss){h.ende();melde(`Das Handy von ${h.name} ist weg. Dort auf „Mit der Box verbinden“ tippen.`)}}};
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&!h.schluss){const war=h.offen;h.ende();if(war)melde(`Das Handy von ${h.name} ist weg.`)}};
+    // Kommt die Leitung nie zustande, wird der Platz wieder frei.
+    setTimeout(()=>{if(!h.offen)h.ende()},90000);
+    try{await pc.setRemoteDescription({type:'offer',sdp});await pc.setLocalDescription(await pc.createAnswer());const bis=jetzt()+2.5;while(pc.iceGatheringState!=='complete'&&jetzt()<bis)await warte(.05)}catch(e){h.ende();throw new Error('Die Verbindung kam nicht zustande. Versuch es noch einmal.')}
+    this.zeig();const b=funk&&Box.lies(funk.adresse),ip=b&&b.adresse.split(':')[0];
+    // Der Browser versteckt die eigene Adresse hinter einem Namen, den nicht jedes Handy auflösen kann.
+    return {sdp:pc.localDescription.sdp.replace(/[0-9a-f-]{20,}\.local/g,m=>ip||m)};
+  }
+};
+Object.assign(Funk,{mikan(x){return Handys.verbinde(x)},miklink(){return {link:Handys.link()}}});Object.assign(Funk.erlaubt,{mikan:1,miklink:1});
+SEITEN.handymik=duell=>{
+  const platz=el('div.stapel'),wer=el('section.eng.verbunden',{role:'status'}),zurueck=zurueckKnopf('Party','party');
+  if(!G)return el('div.stapel',kopfzeile('Handy als Mikrofon',zurueck),el('p.gross','Das geht nur mit der Box. Hier am PC oder Handy singst du gleich in das eingebaute Mikrofon.'));
+  const zeig=()=>{
+    if(!funkOeffnen()){platz.replaceChildren(el('p.gross','Dafür muss die Box im WLAN sein.'),el('div',knopf('Noch einmal versuchen',zeig,'.haupt')));return}
+    const t=Handys.link();platz.replaceChildren(el('div.zwei',el('div.stapel',qrBild(t)),el('ol.schritte',el('li','Halte die Kamera vom Handy auf den QR-Code und öffne den Link.'),el('li','Tipp am Handy auf „Mikrofon einschalten“ und dann auf „Erlauben“.'),el('li','Sing kurz „aaa“ ins Handy.'),el('li','Tipp auf „Mit der Box verbinden“. Eine Seite geht kurz auf und wieder zu.'))));platz.dataset.link=t;
+  };
+  const male=()=>{const l=Handys.l.filter(h=>h.da());wer.replaceChildren(...(l.length?[el('h2',l.length>1?'Zwei Handys sind verbunden':'Ein Handy ist verbunden'),el('ul.liste',l.map(h=>el('li',el('div.reihe.ohne',el('span.an',el('i.punkt'),`Handy von ${h.name}`),knopf('Trennen',()=>{h.sag({ende:1});h.ende()}))))),
+      el('div.zeile',knopf('Duell singen',()=>{const m=mitspieler(),n=l.map(h=>h.name).filter(x=>!m.some(y=>y.toLowerCase()===x.toLowerCase()));gaeste=[...n,...gaeste].slice(0,19);if(mitspieler().length<2)gaeste.push('Gast');partyStart('duell')},'.haupt')),
+      el('div.eng',el('h3','Allein singen mit'),auswahl([['','Funkmikrofon'],...l.map(h=>[h.id,`Handy von ${h.name}`])],(l.find(h=>h.allein)||{id:''}).id,w=>{for(const h of Handys.l)h.allein=h.id===w}),el('p.leise','Mit dem Handy gibt es keinen Hall und kein Echo auf deiner Stimme, und du hörst dich nicht über die Box.'))]:[el('p.leise','Noch ist kein Handy verbunden.')]))};
+  zeig();male();Handys.male=male;setTimeout(()=>{raeumeAuf=()=>{Handys.male=null}});
+  return el('div.stapel',kopfzeile('Handy als Mikrofon',knopf('Zwei Funkmikrofone prüfen',()=>gehe('zweimik')),zurueck),el('p.gross',duell?'Für das Duell braucht jeder ein eigenes Mikrofon. Einer nimmt das Funkmikrofon, der andere sein Handy. Zwei Handys gehen auch.':'Jeder singt in sein eigenes Mikrofon und bekommt eigene Punkte. Ein Handy reicht als zweites Mikrofon.'),wer,platz);
+};
+OBER.handymik='party';
+
+/* ---------- Verlauf und Probelauf: Was tut dieses Gerät wirklich? ----------
+   Der Verlauf merkt sich zu jedem Lied ein paar Zahlen, ohne Titel und ohne Ton. Der Probelauf spielt eine halbe Minute Musik und misst dabei alles auf einmal. */
+const Verlauf={
+  /** Anteil richtiger Töne, dort wo ein Ton gehalten wird. null, wenn das Lied keine Noten hat. */
+  richtig(lauf){let n=0,g=0;for(const r of lauf.rahmen){const z=lauf.stelle?lauf.stelle(r):r.z,x=lauf.zielBei(z);if(!x||x.art==='f'||z<x.t+.12||z>x.t+x.d-.12)continue;n++;if(r.m!==null&&Math.abs(((r.m-x.m)%12+18)%12-6)<.8)g++}return n>40?Math.round(100*g/n):null},
+  nimm(lauf,sekunden){
+    if(!G||!lauf||!(sekunden>15))return;const g=D.geraet,z=g.zuletzt||{},s=z.spur&&g.spurstand||null,x={um:new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),d:heute(),sek:Math.round(sekunden),bild:z.lang,stufe:z.bremse,richtig:this.richtig(lauf),mik:Mikro.warHandy?'Handy':''};
+    if(s)Object.assign(x,{leer:s.leer,fehlt:s.fehlt,filter:s.filter,ms:s.gefunden});else x.ton=z.ton;const l=g.verlauf=g.verlauf||[];l.push(x);while(l.length>10)l.shift();sichere();
+  },
+  text(){return (D.geraet.verlauf||[]).map(x=>`  ${x.d} ${x.um}, ${x.sek} s: ${x.leer!=null?`Musik ${x.leer} Mal leer, ${x.fehlt} ms gefehlt, Filter ${x.filter??'?'} dB${x.ms!=null?`, ${x.ms} ms daneben`:''}`:`Musik live, ${x.ton??'?'} Aussetzer`}, Bild höchstens ${x.bild} ms, Stufe ${x.stufe}, ${x.richtig==null?'keine Noten':x.richtig+' % richtige Töne'}${x.mik?', ins Handy':''}`)}
+};
+const Probelauf={
+  STILL:15,SINGEN:8,EFFEKT:7,
+  /** Aus Zahlen werden Sätze: [in Ordnung, was, was hilft]. */
+  urteil(m){
+    const l=[];
+    l.push(m.fehlt>40||m.leer>0?[false,`Die Musik hat ${m.leer>1?m.leer+' Mal':'einmal'} ausgesetzt.`,'Schließ andere Apps auf der Box und starte sie einmal neu. Bleibt es so, schick mir den Bericht.']:[true,'Die Musik lief ohne Aussetzer durch.']);
+    l.push(m.lang>400?[false,`Das Bild stand einmal ${Math.round(m.lang/100)/10} Sekunden still.`.replace('.',','),'Stell unter „Ich“, „Einstellungen“ die Bilder auf „Ruhig“.']:[true,'Das Bild lief flüssig.']);
+    if(m.filter==null)l.push([false,'Die Musik ließ sich nicht aus dem Mikrofon rechnen.','Mach die Box etwas lauter und versuch es noch einmal.']);
+    else l.push(m.filter>=5||m.falsch<.12?[true,'Die Box hört ihre eigene Musik nicht mehr als Gesang.']:[false,'Ein Teil der Musik kommt noch als Gesang an.','Halt das Mikrofon von den Lautsprechern weg.']);
+    l.push(m.stimme==null?[false,'Dich habe ich nicht gehört.','Ist das Funkmikrofon an? Halt es eine Handbreit vor den Mund.']:m.stimme>=.7?[true,'Deine Stimme kommt klar an.']:[false,'Deine Stimme kam nur teilweise an.','Halt das Mikrofon näher an den Mund.']);
+    if(m.fx)l.push(m.fx.leer>1?[false,'Die Effekte auf der Stimme haben gestockt.','Mach den Soundcheck noch einmal: „Party“, „Mikrofon mit Effekten“.']:[true,'Die Effekte auf der Stimme liefen sauber.']);
+    return l;
+  },
+  async lauf(sag,gilt){
+    const l=LIEDERBUCH.find(x=>x.id==='mond')||LIEDERBUCH[0],a=baueLied(l,{...S.profil,strophen:1,vorspiel:false},{tempo:1,sprache:0,strophen:1}),stil=stilFuer('voll',l)||stilFuer(S.profil.begleitung,l),m={},rahmen=[],h=f=>rahmen.push(f);
+    sag('Ich bereite die Musik vor');await Klang.wecke();await Band.lade(instrumente(stil));if(!gilt())return null;await Mikro.start();if(!gilt())return null;Mikro.hoerer.add(h);
+    const S_=this.STILL,E=S_+this.SINGEN,F=E+this.EFFEKT,noten=arrangiere(a,stil),L=a.ende,plan=[];for(let z=0;z<F+1;z+=L)for(const [t,f] of noten)if(t+z<F)plan.push([t+z,f]);
+    Klang.aussetzer=0;const t0=await bandStart(plan),weg=verzugMs()/1000,spur=Musikspur.an;let lang=0,alt=0,bild=0,fx=false,ohr=null,ohrhoerer=null,grund=false;
+    const mal=()=>{bild=requestAnimationFrame(mal);const t=jetzt();if(alt)lang=Math.max(lang,t-alt);alt=t;if(fx)LiveStimme.folge(ohr.jetzt(),t-weg,{schlag:.5})};mal();
+    try{
+      for(;;){
+        const T=jetzt()-t0;if(!gilt())return null;if(T>F)break;
+        if(T>8&&!grund){grund=true;Mikro.lerneGrund(rahmen.slice(-60).map(f=>f.pegel))}
+        if(T<S_)sag('Bitte still sein',`Ich höre nur auf die Musik, noch ${Math.max(1,Math.ceil(S_-T))}`);
+        else if(T<E){if(m.filter===undefined)m.filter=Ohr.db==null?null:+Ohr.db.toFixed(1);sag('Jetzt sing „aaa“',`Egal welcher Ton, noch ${Math.max(1,Math.ceil(E-T))}`)}
+        else{if(!fx&&!ohr){ohr=new LiveOhr('halle',.6);if(LiveStimme.gilt()&&await LiveStimme.start())fx=true;Mikro.hoerer.add(ohrhoerer=f=>ohr.nimm(f))}if(!fx)break;sag('Sing weiter „aaa“',`Jetzt mit Hall, noch ${Math.max(1,Math.ceil(F-T))}`)}
+        await warte(.1);
+      }
+      if(fx){LiveStimme.blick();const s=D.geraet.fxstand||{};m.fx={leer:s.leer,last:s.last}}
+      const teil=(a,b)=>{const l=rahmen.filter(f=>f.t-t0>a&&f.t-t0<b);return l.length>20?l.filter(f=>f.m!==null).length/l.length:null},laut=(a,b)=>quantil(rahmen.filter(f=>f.t-t0>a&&f.t-t0<b).map(f=>f.pegel),.5)||0;
+      m.falsch=+(teil(8,S_)??0).toFixed(2);const s=teil(S_+2,E-.3),lauter=laut(S_+2,E-.3)/(laut(8,S_)+1e-6);m.stimme=s==null||lauter<1.6?null:+s.toFixed(2);m.lauter=+lauter.toFixed(1);
+    }finally{cancelAnimationFrame(bild);Mikro.hoerer.delete(h);Mikro.hoerer.delete(ohrhoerer);LiveStimme.aus();Mikro.stop();Klang.ruhe()}
+    const s=spur&&D.geraet.spurstand||{};Object.assign(m,{leer:spur?s.leer||0:Klang.aussetzer,fehlt:s.fehlt||0,gefunden:s.gefunden??null,lang:Math.round(lang*1000),spur,f:FASSUNG,d:heute()});D.geraet.probelauf=m;sichere();return m;
+  },
+  text(){const m=D.geraet.probelauf;return m?`Probelauf ${m.f}, ${m.d}: Musik ${m.leer} Mal leer, ${m.fehlt} ms gefehlt${m.spur?'':' (live)'}, Filter ${m.filter??'keiner'} dB, ${m.gefunden??'?'} ms daneben, falsche Töne bei Stille ${Math.round(m.falsch*100)} %, Stimme ${m.stimme==null?'nicht gehört':Math.round(m.stimme*100)+' %'} (${m.lauter}-mal so laut), Effekte ${m.fx?m.fx.leer+' Mal leer':'aus'}, Bild höchstens ${m.lang} ms`:''},
+  karte(){return G&&S.profil.eingerichtet&&(D.geraet.probelauf||{}).f!==FASSUNG?el('button.reihe.ohne.karteheute',{type:'button',onclick:()=>gehe('probelauf')},el('span',el('b','Probelauf machen'),el('span.leise.klein','Eine halbe Minute. Danach weißt du, ob auf der Box alles gut läuft.')),zeichen('weiter')):null}
+};
+SEITEN.probelauf=()=>{
+  const gross=el('h2.probewort',{role:'status'}),klein=el('p.gross'),erg=el('div.stapel');let weg=false,letzt='';
+  const los=knopf('Probelauf starten',async()=>{
+    los.hidden=true;erg.replaceChildren();if(!/haupt/.test(los.className))los.className+=' haupt riesenknopf';raeumeAuf=()=>{weg=true;Mikro.stop();Klang.ruhe()};
+    try{const m=await Probelauf.lauf((a,b='')=>{if(a!==letzt){gross.textContent=letzt=a;}klein.textContent=b},()=>!weg);if(weg||!m)return;zeig(m)}catch(e){if(weg)return;gross.textContent='Das ging nicht';klein.textContent=e.message}
+    los.textContent='Noch einmal';los.hidden=false;
+  },'.haupt.riesenknopf');
+  const zeig=m=>{
+    const l=Probelauf.urteil(m),schlecht=l.filter(x=>!x[0]).length;gross.textContent=schlecht?`${schlecht===1?'Eine Sache klappt':schlecht+' Dinge klappen'} noch nicht`:'Alles läuft gut';klein.textContent='';letzt='';Klang.signal(schlecht?'geht':'gut');
+    erg.replaceChildren(el('ul.probeliste',l.map(([gut,t,hilfe])=>el('li'+(gut?'':'.offen'),el('i',{'aria-hidden':'true'},gut?'✓':'!'),el('span',el('b',t),!gut&&el('span',' '+hilfe))))),el('div',knopf('Bericht aufs Handy holen',()=>bericht(),'.haupt')));los.className=los.className.replace(' haupt','').replace(' riesenknopf','');
+  };
+  const bericht=()=>{
+    if(!G||!funkOeffnen())return;erg.replaceChildren(el('div.zwei',qrBild(`${funk.adresse}/#${funk.code}!bericht`),el('ol.schritte',el('li','Halte die Kamera vom Handy auf den QR-Code und öffne den Link.'),el('li','Tipp am Handy auf „Kopieren“.'),el('li','Öffne den Chat mit Claude und füg den Text ein.'))));
+  };
+  if(D.geraet.probelauf)los.textContent='Noch einmal',setTimeout(()=>{if(!weg&&!los.hidden)zeig(D.geraet.probelauf)});else gross.textContent='Nimm das Mikrofon in die Hand';
+  if(!D.geraet.probelauf)klein.textContent='Stell die Box so laut wie sonst. Erst bist du 15 Sekunden still, dann singst du „aaa“. Den Rest macht Stimmwerk.';
+  return el('div.stapel',kopfzeile('Probelauf',zurueckKnopf('Einstellungen','ich','einst')),el('div.eng',gross,klein),erg,el('div',los));
+};
+OBER.probelauf='ich';
 
 /* ---------- Verbindung zum Gerät und Start ---------- */
 const ZURUECK={register:['ueben'],kfpc:['singen','kara'],kffern:['singen','kara'],gemeinsam:['party'],gemeinsamende:['party'],abend:['party'],aufwaermen:['ueben'],notenlesen:['ueben'],freimusik:['singen','musik'],konzertlauf:['konzert'],konzertende:['konzert'],atem:['singen'],lied:['singen','kara'],abhoeren:['singen','kara'],katalog:['singen','kara'],kunst:['singen','kunst'],musik:['singen','musik'],netz:['singen','musik'],schatz:['singen','schatz'],einlesen:['singen','eigen'],holen:['singen','eigen'],vorsingen:['singen','eigen'],tasten:['singen','eigen'],kfernbedienung:['singen','kara'],kfhilfe:['singen','kara'],lektion:['kurs'],stueck:['singen','eigen'],neueslied:['singen','eigen'],funk:['singen','eigen'],lehrlied:['lehrgang'],pruefung:['ich','einst']};

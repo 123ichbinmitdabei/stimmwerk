@@ -1,24 +1,28 @@
 {
- "code": 21,
- "name": "7.8.0",
+ "code": 22,
+ "name": "7.9.0",
  "text": [
-  "Die Box rechnet ihre eigene Musik aus dem Mikrofon und hört nur noch dich.",
-  "Punkte gibt es fast nur noch, wenn wirklich jemand singt.",
-  "Neu: Lied summen und finden, Schichten, eigener Mikrofonklang je Person.",
-  "Eingelesene Lieder mit echter Musik laufen ohne Aussetzer."
+  "Handy als Mikrofon: zu zweit gleichzeitig singen, jeder mit eigenen Punkten.",
+  "Probelauf: in einer halben Minute prüfen, ob auf der Box alles gut läuft.",
+  "Hall und Echo aus der Box zählen nicht mehr als Gesang.",
+  "Der Bericht kommt mit einem QR-Code aufs Handy."
  ],
  "von": {
+  "21": {
+   "datei": "21-22.neu",
+   "groesse": 2336444
+  },
   "20": {
-   "datei": "20-21.neu",
-   "groesse": 2246232
+   "datei": "20-22.neu",
+   "groesse": 2336443
   },
   "19": {
-   "datei": "19-21.neu",
-   "groesse": 2318542
+   "datei": "19-22.neu",
+   "groesse": 2336411
   },
   "18": {
-   "datei": "18-21.neu",
-   "groesse": 2327038
+   "datei": "18-22.neu",
+   "groesse": 2336409
   }
  }
 }
