@@ -1,34 +1,43 @@
 {
- "code": 25,
- "name": "8.2.0",
+ "code": 26,
+ "name": "8.2.1",
  "text": [
   "Alle zusammen: bis zu fünf singen zugleich, auch mehrstimmig.",
-  "Der Liedtext läuft auf dem Handy mit, in das du singst."
+  "Der Liedtext läuft auf dem Handy mit, in das du singst.",
+  "Nach einer Nacht Dauerprüfung, mit kleinen Korrekturen."
  ],
  "von": {
+  "25": {
+   "datei": "25-26.neu",
+   "groesse": 2263363
+  },
   "24": {
-   "datei": "24-25.neu",
-   "groesse": 2263350
+   "datei": "24-26.neu",
+   "groesse": 2263364
   },
   "23": {
-   "datei": "23-25.neu",
-   "groesse": 2263351
+   "datei": "23-26.neu",
+   "groesse": 2263364
   },
   "22": {
-   "datei": "22-25.neu",
+   "datei": "22-26.neu",
    "groesse": 2336206
   },
   "21": {
-   "datei": "21-25.neu",
-   "groesse": 2345560
+   "datei": "21-26.neu",
+   "groesse": 2345571
   },
   "20": {
-   "datei": "20-25.neu",
-   "groesse": 2345560
+   "datei": "20-26.neu",
+   "groesse": 2345570
   },
   "19": {
-   "datei": "19-25.neu",
-   "groesse": 2345518
+   "datei": "19-26.neu",
+   "groesse": 2345540
+  },
+  "18": {
+   "datei": "18-26.neu",
+   "groesse": 2345538
   }
  }
 }

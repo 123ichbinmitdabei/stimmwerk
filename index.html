@@ -343,7 +343,7 @@ const Bremse={
   beginn(){const g=D.geraet;this.stufe=g.bilder==='alle'?0:g.bilder==='ruhig'?3:g.bremse??(G?1:0);this.zuletzt=this.alt=0;this.zahl=this.schlecht=this.lang=0},
   /** Bei jedem Bild fragen. false: dieses Bild auslassen. */
   dran(t){
-    const d=t-this.alt;this.alt=t;if(d<2){this.zahl+=d;if(d>.045)this.schlecht+=d;if(d>this.lang)this.lang=d}
+    const d=this.alt?t-this.alt:9;this.alt=t;if(d<2){this.zahl+=d;if(d>.045)this.schlecht+=d;if(d>this.lang)this.lang=d}
     if(this.zahl>4){const q=this.schlecht/this.zahl;this.zahl=this.schlecht=0;if(q>.2&&this.stufe<3&&!D.geraet.bilder){this.stufe++;D.geraet.bremse=this.stufe;sichere()}}
     const abstand=[0,.028,.047,.068][this.stufe];if(t-this.zuletzt<abstand)return false;this.zuletzt=t;return true;
   }
@@ -1582,7 +1582,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='8.2.0';
+const FASSUNG='8.2.1';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
