@@ -41,6 +41,7 @@ function ton(x){
   o[0]=Math.min(32767,weg);weg-=o[0];try{dc.send(o.buffer)}catch(e){console.warn(e)}
 }
 async function mikrofon(){
+  if(!window.RTCPeerConnection)throw new Error(iphone?'Dein iPhone erlaubt diese Verbindung gerade nicht. Ist der Blockierungsmodus an? Nimm sonst das Funkmikrofon.':'Dieser Browser kann das nicht. Öffne den Link in Safari oder Chrome.');
   if(!navigator.mediaDevices)throw new Error('Dieser Browser gibt kein Mikrofon her. Öffne den Link in Safari oder Chrome.');
   c=c||new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});const auf=c.resume();
   try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){console.warn(e)}
@@ -51,7 +52,7 @@ async function mikrofon(){
   strom.getAudioTracks()[0].onended=()=>{if(stufe==='da')mikrofon().catch(e=>{stufe='anfang';zeig('Kein Ton mehr',e.message,'Mikrofon einschalten',true)})};wachbleiben();
 }
 /** Wartet auf anderthalb Sekunden Stimme und stellt danach die Verstärkung ein. */
-function messe(){return new Promise(ja=>{const l=[];let g=1;laut=p=>{if(l.length<8&&p<g)g=p;if(p>Math.max(.004,g*2.5))l.push(p);if(l.length>=Math.round(1.4*c.sampleRate/1024)){laut=null;l.sort((a,b)=>a-b);verst=Math.max(.5,Math.min(40,.08/l[l.length>>1]));ja()}}})}
+function messe(){return new Promise(ja=>{const l=[],t0=Date.now();let g=.012,rief=false;laut=p=>{if(p<g)g=p;if(p>Math.max(.004,g*2.5))l.push(p);if(!rief&&Date.now()-t0>9000){rief=true;$('s').textContent='Ich höre dich noch nicht. Sing lauter oder halt das Handy näher an den Mund.'}if(l.length>=Math.round(1.4*c.sampleRate/1024)){laut=null;l.sort((a,b)=>a-b);verst=Math.max(.5,Math.min(40,.08/l[l.length>>1]));ja()}}})}
 /** Das Angebot liegt fertig bereit, bevor jemand tippt. Sonst hielte der Browser das neue Fenster für Werbung. */
 async function angebot(){
   if(pc)pc.close();const p=pc=new RTCPeerConnection(),d=dc=p.createDataChannel('ton',{ordered:true});d.binaryType='arraybuffer';hoert=false;
@@ -76,7 +77,7 @@ $('w').onclick=async()=>{zeig('Sing kurz „aaa“','Halt das Handy so, wie du g
 addEventListener('message',async e=>{
   if(!m||e.origin!==`http://${box}`||e.source!==fenster||!e.data)return;try{fenster.close()}catch(x){/* schon zu */}
   if(e.data.fehler){ab(e.data.fehler);return}if(typeof e.data.sdp!=='string'||pc.signalingState!=='have-local-offer')return;
-  fenster=null;try{await pc.setRemoteDescription({type:'answer',sdp:e.data.sdp});zeig('Ich verbinde','Einen Augenblick.')}catch(x){ab('Die Antwort der Box passte nicht. Versuch es noch einmal.')}
+  fenster=null;zeig('Ich verbinde','Einen Augenblick.');try{await pc.setRemoteDescription({type:'answer',sdp:e.data.sdp})}catch(x){ab('Die Antwort der Box passte nicht. Versuch es noch einmal.')}
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(c&&strom){c.resume().catch(()=>{});wachbleiben();if(strom.getAudioTracks()[0].readyState==='ended')mikrofon().catch(e=>console.warn(e))}});
 </script></body></html>

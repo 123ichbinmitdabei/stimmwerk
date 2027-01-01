@@ -1,28 +1,31 @@
 {
- "code": 22,
- "name": "7.9.0",
+ "code": 23,
+ "name": "8.0.0",
  "text": [
-  "Handy als Mikrofon: zu zweit gleichzeitig singen, jeder mit eigenen Punkten.",
-  "Probelauf: in einer halben Minute prüfen, ob auf der Box alles gut läuft.",
-  "Hall und Echo aus der Box zählen nicht mehr als Gesang.",
-  "Der Bericht kommt mit einem QR-Code aufs Handy."
+  "Setzt die Musik einmal aus, hält die Box beim nächsten Lied von selbst mehr bereit.",
+  "Hall und Echo zählen auch bei KaraFun nicht mehr als Gesang.",
+  "Handy als Mikrofon verbindet sich zuverlässiger."
  ],
  "von": {
+  "22": {
+   "datei": "22-23.neu",
+   "groesse": 2327980
+  },
   "21": {
-   "datei": "21-22.neu",
-   "groesse": 2336444
+   "datei": "21-23.neu",
+   "groesse": 2337010
   },
   "20": {
-   "datei": "20-22.neu",
-   "groesse": 2336443
+   "datei": "20-23.neu",
+   "groesse": 2337009
   },
   "19": {
-   "datei": "19-22.neu",
-   "groesse": 2336411
+   "datei": "19-23.neu",
+   "groesse": 2336973
   },
   "18": {
-   "datei": "18-22.neu",
-   "groesse": 2336409
+   "datei": "18-23.neu",
+   "groesse": 2336972
   }
  }
 }
