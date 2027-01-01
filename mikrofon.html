@@ -61,8 +61,13 @@ async function mikrofon(){
   await c.werk;if(quelle)quelle.disconnect();quelle=c.createMediaStreamSource(strom);const w=new AudioWorkletNode(c,'mit',{numberOfOutputs:0});w.port.onmessage=e=>ton(e.data);quelle.connect(w);rate=c.sampleRate>=32000?c.sampleRate/2:c.sampleRate;
   strom.getAudioTracks()[0].onended=()=>{if(stufe==='da')mikrofon().catch(e=>{stufe='anfang';zeig('Kein Ton mehr',e.message,'Mikrofon einschalten',true)})};wachbleiben();
 }
+/** Wiederholt sich der Klang wie bei einer Stimme? Hilft, wenn jemand sofort lossingt und es noch keine Stille zum Vergleichen gibt. */
+function singt(x){
+  const t=c.sampleRate>=32000?2:1,n=Math.floor(x.length/t),R=c.sampleRate/t,y=new Float32Array(n);for(let i=0;i<n;i++)y[i]=t===2?(x[2*i]+x[2*i+1])/2:x[i];
+  for(let v=Math.floor(R/600);v<Math.min(n*.6,R/90);v++){let a=0,b=0,d=0;for(let i=0;i+v<n;i++){a+=y[i]*y[i];b+=y[i+v]*y[i+v];d+=y[i]*y[i+v]}if(d>.85*Math.sqrt(a*b)&&d>0)return true}return false;
+}
 /** Wartet auf anderthalb Sekunden Stimme und stellt danach die Verstärkung ein. */
-function messe(){return new Promise(ja=>{const l=[],t0=Date.now();let g=.012,rief=false;laut=p=>{if(p<g)g=p;if(p>Math.max(.004,g*2.5))l.push(p);if(!rief&&Date.now()-t0>9000){rief=true;$('s').textContent='Ich höre dich noch nicht. Sing lauter oder halt das Handy näher an den Mund.'}if(l.length>=Math.round(1.4*c.sampleRate/1024)){laut=null;l.sort((a,b)=>a-b);verst=Math.max(.5,Math.min(40,.08/l[l.length>>1]));ja()}}})}
+function messe(){return new Promise(ja=>{const l=[],t0=Date.now();let g=.012,rief=false;laut=(p,x)=>{if(p<g)g=p;if(p>Math.max(.004,g*2.5)||p>.004&&singt(x))l.push(p);if(!rief&&Date.now()-t0>9000){rief=true;$('s').textContent='Ich höre dich noch nicht. Sing lauter oder halt das Handy näher an den Mund.'}if(l.length>=Math.round(1.4*c.sampleRate/1024)){laut=null;l.sort((a,b)=>a-b);verst=Math.max(.5,Math.min(40,.08/l[l.length>>1]));ja()}}})}
 /** Das Angebot liegt fertig bereit, bevor jemand tippt. Sonst hielte der Browser das neue Fenster für Werbung. */
 async function angebot(){
   if(pc)pc.close();const p=pc=new RTCPeerConnection(),d=dc=p.createDataChannel('ton',{ordered:true});d.binaryType='arraybuffer';hoert=false;

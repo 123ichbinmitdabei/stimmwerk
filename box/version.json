@@ -1,54 +1,59 @@
 {
- "code": 29,
- "name": "8.4.0",
+ "code": 30,
+ "name": "8.5.0",
  "text": [
-  "Der Probelauf zählt dich ein und wartet, bis du singst.",
-  "Das Bild bleibt mitten im Lied nicht mehr stehen."
+  "Berichte gehen mit zwei Fingertipps als Mail an dich selbst.",
+  "Lieder mit Glitzer, Glocken oder Schellen starten schneller.",
+  "Das Handy als Mikrofon hört dich sofort."
  ],
  "von": {
+  "29": {
+   "datei": "29-30.neu",
+   "groesse": 2283738
+  },
   "28": {
-   "datei": "28-29.neu",
-   "groesse": 2273598
+   "datei": "28-30.neu",
+   "groesse": 2283743
   },
   "27": {
-   "datei": "27-29.neu",
-   "groesse": 2273598
+   "datei": "27-30.neu",
+   "groesse": 2283739
   },
   "26": {
-   "datei": "26-29.neu",
-   "groesse": 2273597
+   "datei": "26-30.neu",
+   "groesse": 2283739
   },
   "25": {
-   "datei": "25-29.neu",
-   "groesse": 2273597
+   "datei": "25-30.neu",
+   "groesse": 2283739
   },
   "24": {
-   "datei": "24-29.neu",
-   "groesse": 2273601
+   "datei": "24-30.neu",
+   "groesse": 2283738
   },
   "23": {
-   "datei": "23-29.neu",
-   "groesse": 2273598
+   "datei": "23-30.neu",
+   "groesse": 2283740
   },
   "22": {
-   "datei": "22-29.neu",
-   "groesse": 2346899
+   "datei": "22-30.neu",
+   "groesse": 2356326
   },
   "21": {
-   "datei": "21-29.neu",
-   "groesse": 2355735
+   "datei": "21-30.neu",
+   "groesse": 2356322
   },
   "20": {
-   "datei": "20-29.neu",
-   "groesse": 2355735
+   "datei": "20-30.neu",
+   "groesse": 2356327
   },
   "19": {
-   "datei": "19-29.neu",
-   "groesse": 2355700
+   "datei": "19-30.neu",
+   "groesse": 2356310
   },
   "18": {
-   "datei": "18-29.neu",
-   "groesse": 2355700
+   "datei": "18-30.neu",
+   "groesse": 2356308
   }
  }
 }

@@ -195,8 +195,8 @@ const quantil=(a,q)=>{if(!a.length)return null;const b=[...a].sort((x,y)=>x-y);r
 const streuung=a=>{const m=mittel(a);return Math.sqrt(mittel(a.map(x=>(x-m)**2)))};
 const heute=()=>{const d=new Date();return tagText(d)};
 const tagText=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-// Ein Zahlenschreiber für alle. Der erste Aufruf lädt die Sprachregeln, das dauert auf der Box fast eine halbe Sekunde, darum ruft ihn jedes Lied vor dem Anfang.
-let zahlform=null;const zahl=n=>(zahlform=zahlform||new Intl.NumberFormat('de-DE')).format(Math.round(n));
+// Punkt an jeder Tausenderstelle. Die Sprachregeln des Browsers täten dasselbe, sie zu laden hält die Box aber eine Viertelsekunde auf.
+const zahl=n=>String(Math.round(n)+0).replace(/\B(?=(\d{3})+$)/g,'.');
 const mitVorzeichen=x=>{const n=Math.round(x);return (n>0?'+':n<0?'−':'')+Math.abs(n)};
 const jetzt=()=>performance.now()/1000;
 
@@ -1769,7 +1769,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='8.4.0';
+const FASSUNG='8.5.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -5443,7 +5443,7 @@ async function spiele(a,o){
   const wirf=T=>{const l=echos();while(ei<l.length&&T>l[ei].bis+verzugMs()/1000+.07){const e=l[ei++];if(lauf.halt==null&&!kette&&!mikfx&&T<e.bis+1.2&&!o.stumm&&(G||D.geraet.kopffx))EchoWurf.wirf(e,lauf.beginn+lauf.schub,a.schlag||.6,luecke(e))}};
   function hoere(){if(kette){kette.aus();kette=null}if(G||o.stumm||mikfx||!D.geraet.kopffx||!Mikro.knoten||!Mikro.knoten[0]||!fx.length)return;const c=Klang.ctx(),v=c.createGain();v.gain.value=Math.min(6,(D.geraet.verst||1)*.9);Mikro.knoten[0].connect(v);kette=stimmKette(c,v,c.destination,Object.assign(fx.filter(x=>EFFEKTE[x.fx].a==='stimme'&&x.fx!=='hoch'),{schlag:a.schlag}),t=>Klang.zeit((lauf.beginn??t0)+t),{schlag:a.schlag||.6,trocken:D.geraet.mithoeren?.85:0});const alt=kette.aus;kette.aus=()=>{alt();v.disconnect()}}
   ketteWeg=()=>{if(kette){kette.aus();kette=null}};if(!o.ton)hoere();
-  let nr=0,letztePunkte=0,letzterSatz=-1,taub=0;zahl(1000);Bremse.beginn();Klang.aussetzer=0;Klang.wacht(true);
+  let nr=0,letztePunkte=0,letzterSatz=-1,taub=0;Bremse.beginn();Klang.aussetzer=0;Klang.wacht(true);
   // Zählt „Natürlich singen“ mit, sagt ein kurzes Wort neben den Punkten sofort, was gelungen ist.
   const natur=!a.vor.length&&!o.rollen&&!a.blind&&a.noten.filter(n=>n.art==='n').length>12;let zier=0,zierBis=0;
   const schmuck=(t,T)=>{let n=null,i=zier;while(i<a.noten.length&&a.noten[i].t+a.noten[i].d+.3<T)n=a.noten[i++];if(!n)return;zier=i;if(n.art!=='n'||n.bis!=null||n.d<.28)return;const x=verzierungen(n,lauf.inNotenzeit(n.t-.3),mass.oktave,a.noten[i-2],a.noten[i]);
@@ -10629,7 +10629,12 @@ const Geraeusche={
   band(x,f,q){let a=0,b=0;const fest=typeof f==='number';for(let i=0;i<x.length;i++){const w=2*Math.sin(Math.PI*Math.min(.24,(fest?f:f(i/GERATE))/GERATE)),h=x[i]-a-b/q;b+=w*h;a+=w*b;x[i]=b}return x},
   rausch(n,z){const x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=z();return x},
   /** Setzt einen kurzen Ton ein: Höhe f(u) mit u in Sekunden, Abfall in Sekunden. */
-  ping(x,t,f,laut,ab,an=.001){const s=Math.round(t*GERATE),n=Math.min(x.length-s,Math.round(ab*7*GERATE));let p=0;const fest=typeof f==='number';for(let i=Math.max(0,-s);i<n;i++){const u=i/GERATE;p+=2*Math.PI*(fest?f:f(u))/GERATE;x[s+i]+=Math.sin(p)*laut*Math.exp(-u/ab)*Math.min(1,u/an)}},
+  ping(x,t,f,laut,ab,an=.001){
+    const s=Math.round(t*GERATE),n=Math.min(x.length-s,Math.round(ab*7*GERATE)),von=Math.max(0,-s),fall=Math.exp(-1/(ab*GERATE)),A=Math.ceil(an*GERATE);let h=laut*Math.exp(-von/GERATE/ab);
+    // Bei fester Höhe dreht sich nur ein Zeiger weiter. Sinus und Abfall für jeden Wert einzeln auszurechnen, hielt die Box vor manchem Lied zwei Sekunden auf.
+    if(typeof f==='number'){const w=2*Math.PI*f/GERATE,c=Math.cos(w),d=Math.sin(w);let a=c,b=d;for(let i=von;i<n;i++){x[s+i]+=b*h*(i<A?Math.min(1,i/GERATE/an):1);h*=fall;const q=a*c-b*d;b=a*d+b*c;a=q}return}
+    let p=0;for(let i=von;i<n;i++){p+=2*Math.PI*f(i/GERATE)/GERATE;x[s+i]+=Math.sin(p)*h*(i<A?Math.min(1,i/GERATE/an):1);h*=fall}
+  },
   /** Ein Rauschstoß mit eigener Klangfarbe. */
   stoss(x,t,d,laut,f,q,z,an=.001){const n=Math.min(x.length-Math.round(t*GERATE),Math.round(d*6*GERATE));if(n<=0)return;const r=this.band(this.rausch(n,z),f,q),s=Math.round(t*GERATE);for(let i=0;i<n;i++){const u=i/GERATE;if(s+i>=0)x[s+i]+=r[i]*laut*Math.exp(-u/d)*Math.min(1,u/an)}},
   blende(x,an,aus){const a=Math.round(an*GERATE),b=Math.round(aus*GERATE),n=x.length;for(let i=0;i<a&&i<n;i++)x[i]*=.5-.5*Math.cos(Math.PI*i/a);for(let i=0;i<b&&i<n;i++)x[n-1-i]*=.5-.5*Math.cos(Math.PI*i/b);return x},
@@ -11601,10 +11606,10 @@ SEITEN.probelauf=()=>{
   },'.haupt.riesenknopf');
   const zeig=m=>{
     const l=Probelauf.urteil(m),schlecht=l.filter(x=>!x[0]).length;stand();gross.textContent=schlecht?`${schlecht===1?'Eine Sache klappt':schlecht+' Dinge klappen'} noch nicht`:'Alles läuft gut';klein.textContent='';letzt='';Klang.signal(schlecht?'geht':'gut');
-    erg.replaceChildren(el('ul.probeliste',l.map(([gut,t,hilfe])=>el('li'+(gut?'':'.offen'),el('i',{'aria-hidden':'true'},gut?'✓':'!'),el('span',el('b',t),!gut&&el('span',' '+hilfe))))),el('div',knopf('Bericht aufs Handy holen',()=>bericht(),'.haupt')));los.className=los.className.replace(' haupt','').replace(' riesenknopf','');
+    erg.replaceChildren(el('ul.probeliste',l.map(([gut,t,hilfe])=>el('li'+(gut?'':'.offen'),el('i',{'aria-hidden':'true'},gut?'✓':'!'),el('span',el('b',t),!gut&&el('span',' '+hilfe))))),el('div',knopf('Bericht senden',()=>bericht(),'.haupt')));los.className=los.className.replace(' haupt','').replace(' riesenknopf','');
   };
   const bericht=()=>{
-    if(!G||!funkOeffnen())return;erg.replaceChildren(el('div.zwei',qrBild(`${funk.adresse}/#${funk.code}!bericht`),el('ol.schritte',el('li','Halte die Kamera vom Handy auf den QR-Code und öffne den Link.'),el('li','Tipp am Handy auf „Kopieren“.'),el('li','Öffne den Chat mit Claude und füg den Text ein.'))));
+    if(!G||!funkOeffnen())return;erg.replaceChildren(el('div.zwei',qrBild(`${funk.adresse}/#${funk.code}!bericht`),el('ol.schritte',el('li','Halte die Kamera vom Handy auf den QR-Code und öffne den Link.'),el('li','Tipp am Handy auf „Als Mail senden“. Beim ersten Mal trägst du deine eigene Mailadresse ein.'),el('li','Tipp in der Mail auf „Senden“. Claude liest sie in deinem Postfach.'))));
   };
   if(D.geraet.probelauf)los.textContent='Noch einmal',setTimeout(()=>{if(!weg&&!los.hidden)zeig(D.geraet.probelauf)});else gross.textContent='Nimm das Mikrofon in die Hand';
   if(!D.geraet.probelauf)klein.textContent='Stell die Box so laut wie sonst. Erst bist du 15 Sekunden still. Dann zählt die Box 3, 2, 1, das Feld wird grün und du singst „aaa“. Sie wartet auf dich.';
