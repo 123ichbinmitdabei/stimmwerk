@@ -1,57 +1,58 @@
 {
- "code": 31,
- "name": "8.6.0",
+ "code": 32,
+ "name": "8.7.0",
  "text": [
-  "Die Box kann ihre Berichte nach jedem Lied selbst senden. Einrichten geht am Handy."
+  "Ein Fortschritt auf Box, Handy und PC, verschlüsselt und nur wenn du es einschaltest.",
+  "Stimmwerk fragt, ob es Messwerte ohne Namen senden darf."
  ],
  "von": {
+  "31": {
+   "datei": "31-32.neu",
+   "groesse": 2364465
+  },
   "30": {
-   "datei": "30-31.neu",
-   "groesse": 2361077
+   "datei": "30-32.neu",
+   "groesse": 2281932
   },
   "29": {
-   "datei": "29-31.neu",
-   "groesse": 2361074
+   "datei": "29-32.neu",
+   "groesse": 2291247
   },
   "28": {
-   "datei": "28-31.neu",
-   "groesse": 2361076
+   "datei": "28-32.neu",
+   "groesse": 2291253
   },
   "27": {
-   "datei": "27-31.neu",
-   "groesse": 2361073
+   "datei": "27-32.neu",
+   "groesse": 2291249
   },
   "26": {
-   "datei": "26-31.neu",
-   "groesse": 2361073
+   "datei": "26-32.neu",
+   "groesse": 2291249
   },
   "25": {
-   "datei": "25-31.neu",
-   "groesse": 2361072
+   "datei": "25-32.neu",
+   "groesse": 2291249
   },
   "24": {
-   "datei": "24-31.neu",
-   "groesse": 2361074
+   "datei": "24-32.neu",
+   "groesse": 2291249
   },
   "23": {
-   "datei": "23-31.neu",
-   "groesse": 2361074
+   "datei": "23-32.neu",
+   "groesse": 2291250
   },
   "22": {
-   "datei": "22-31.neu",
-   "groesse": 2361075
+   "datei": "22-32.neu",
+   "groesse": 2364466
   },
   "21": {
-   "datei": "21-31.neu",
-   "groesse": 2361078
+   "datei": "21-32.neu",
+   "groesse": 2364473
   },
   "20": {
-   "datei": "20-31.neu",
-   "groesse": 2361079
-  },
-  "19": {
-   "datei": "19-31.neu",
-   "groesse": 2361060
+   "datei": "20-32.neu",
+   "groesse": 2364474
   }
  }
 }
