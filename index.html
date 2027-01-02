@@ -1769,7 +1769,7 @@ const lageSatz=x=>`${x.um<0?'Die hohen':'Die tiefen'} Töne fielen dir schwerer 
 
 /* ---------- Stand ---------- */
 const G=window.Geraet||null;
-const FASSUNG='8.5.0';
+const FASSUNG='8.6.0';
 const kopie=o=>JSON.parse(JSON.stringify(o));
 const NEUE_PERSON={id:'',name:'',profil:{tief:45,hoch:64,umfangGemessen:false,stufe:1,stufeLied:1,oktave:true,minuten:15,trainer:'ada',sprechen:true,eingerichtet:false,design:'wald',linie:'gold',begleitung:'passend',leit:.25,strophen:0,vorspiel:true,einzaehlen:1,atempausen:'normal',textpruefung:false,uebTempo:1,uebTon:0,tonnamen:'unter'},
   sitzungen:[],plan:null,auftraege:null,medaillen:{},blaetter:0,xp:0,gekauft:['wald','gold']};
@@ -6188,9 +6188,9 @@ function einstellungen(){
       schieber('Lautstärke der App',g.lautstaerke,.1,1,.1,v=>Math.round(v*100)+' %',v=>{g.lautstaerke=v;sichere();Klang.wecke().then(()=>Klang.ton(57,jetzt()+.05,.4))})),
     el('section.stapel',el('div.eng',el('h3','Messungen'),el('ul.liste',messung('Mikrofon',G?`${q?q[1]:''}, ${ARTEN[g.art]||'Eingang automatisch'}`:'Browser-Mikrofon','mikro'),messung('Ruhe',`Schwelle ${(g.schwelle*100).toFixed(1).replace('.',',')} %`,'ruhe'),messung('Stimmumfang',`${notenname(p.tief)} bis ${notenname(p.hoch)}${p.umfangGemessen?'':', geschätzt'}`,'umfang'),messung('Einstufung',STUFEN[p.stufe].name,'stufe'),messung('Verzögerung',`${g.verzug} Millisekunden${g.verzugspur!=null?`, zur Musik ${g.verzugspur}`:''}`,'verzug'),el('li',el('button.reihe.ohne',{type:'button',onclick:()=>gehe('zweimik')},el('span',el('b','Zwei Mikrofone'),el('span.leise.klein',g.zwei?'Kommen getrennt an':'Für das Duell, noch nicht geprüft')),zeichen('weiter'))))),
       Neu.block(),
-      el('div.eng',el('h3','Klappt etwas nicht?'),el('p.leise','Die Geräteprüfung zeigt, was Mikrofon, Ton und KaraFun auf deiner Box tun.'),el('div.zeile',G&&knopf('Probelauf',()=>gehe('probelauf')),knopf('Gerät prüfen',()=>gehe('pruefung')))),
+      Berichte.karte(),el('div.eng',el('h3','Klappt etwas nicht?'),el('p.leise','Die Geräteprüfung zeigt, was Mikrofon, Ton und KaraFun auf deiner Box tun.'),el('div.zeile',G&&knopf('Probelauf',()=>gehe('probelauf')),knopf('Gerät prüfen',()=>gehe('pruefung')))),
       el('div.eng',el('h3','Sicherung'),el('p.leise','Der Fortschritt liegt nur auf diesem Gerät. Die Sicherung enthält auch deine eigenen Lieder und Texte, nur keine Musikdateien.'),el('div.zeile',knopf('Sicherung speichern',sicherung),knopf('Sicherung laden',()=>datei.click()),datei,dateiKnopf('Fortschritt dazuholen',async d=>{let o;try{o=pruefeStand(JSON.parse(await d.text()))}catch(e){throw new Error('Das ist keine Stimmwerk-Sicherung.')}let n=0;for(const x of o.personen){const p=x.name&&personNamens(x.name);if(p)n+=vereineFortschritt(p,x)}sichere();gehe('ich','einst');melde(n?`${n} ${n===1?'Durchgang':'Durchgänge'} dazugekommen.`:'Darin war nichts Neues zu den Personen auf diesem Gerät.')})),el('p.klein.leise','„Sicherung laden“ ersetzt alles auf diesem Gerät. „Fortschritt dazuholen“ nimmt nur die Durchgänge der Personen dazu, die es hier schon gibt, zum Beispiel aus der Datei von der Box.'),window.BEILAGEN&&el('div',knopf('Mit der Box abgleichen',()=>gehe('box')))),
-      el('details',el('summary','Datenschutz'),el('div.eng.klein.leise',el('p','Name, Fortschritt, Aufnahmen und eigene Lieder bleiben auf diesem Gerät. Auch beim Einlesen rechnet dein Gerät selbst. Stimmwerk schickt nichts davon weg, zählt keine Besuche und setzt keine Cookies.'),window.BEILAGEN&&el('p','Die Seite liegt bei GitHub Pages. GitHub sieht beim Laden deine Internetadresse, wie jede Seite im Netz. Löschst du im Browser die Daten dieser Seite, ist auch dein Fortschritt weg. Sichere ihn vorher.'),el('p','Andere Anbieter fragt Stimmwerk erst, wenn du es willst: KaraFun beim Steuern und Suchen, GitHub, Wikimedia und Openverse bei Liedern aus dem Netz.'))),
+      el('details',el('summary','Datenschutz'),el('div.eng.klein.leise',el('p','Name, Fortschritt, Aufnahmen und eigene Lieder bleiben auf diesem Gerät. Auch beim Einlesen rechnet dein Gerät selbst. Stimmwerk schickt nichts davon weg, zählt keine Besuche und setzt keine Cookies.'),el('p','Eine Ausnahme richtest du selbst ein: Die Box kann Messwerte in dein eigenes, privates GitHub-Repo senden. Lieder, Namen und Aufnahmen gehören nicht dazu.'),window.BEILAGEN&&el('p','Die Seite liegt bei GitHub Pages. GitHub sieht beim Laden deine Internetadresse, wie jede Seite im Netz. Löschst du im Browser die Daten dieser Seite, ist auch dein Fortschritt weg. Sichere ihn vorher.'),el('p','Andere Anbieter fragt Stimmwerk erst, wenn du es willst: KaraFun beim Steuern und Suchen, GitHub, Wikimedia und Openverse bei Liedern aus dem Netz.'))),
       el('details',el('summary','Quellen und Lizenzen'),el('div.eng.klein.leise',el('p','Schrift: Caprasimo von Phaedra Charles und Flavia Zimbardi, SIL Open Font License.'),el('p','Alte Melodien: Essener Volksliedsammlung (Helmut Schaffrath, Ewa Dahlig-Turek), ABC-Fassung von Seymour Shlien, über music21. Nur für nicht gewerbliche Nutzung.'),el('p','Sprecherstimmen: künstlich erzeugt mit Supertonic 3 von Supertone, MIT-Lizenz.'),el('p','QR-Code: qrcode-generator von Kazuhiko Arase, MIT-Lizenz.'),el('p','Kunstlieder: OpenScore Lieder Corpus, CC0.'),el('p','Englische Lieder und vierstimmige Sätze: Benjamin Bloomfield, lilypond-songs, gemeinfrei.'),el('p','Hörwerk: Spleeter von Deezer und Whisper von OpenAI, beide MIT-Lizenz. Am PC trennen Modelle aus Ultimate Vocal Remover (UVR) von Anjok07, aufufr und TRvlvr, nach dem MDX-Net-Verfahren von KUIELab. Tonhöhen: SwiftF0 von Lars Nieradzik, MIT-Lizenz. Personen unterscheiden: WeSpeaker, Apache-2.0, trainiert mit VoxCeleb, CC BY 4.0. Gerechnet wird mit sherpa-onnx (Apache-2.0) und ONNX Runtime (MIT).'),el('p','Aufnahmen: UltraStar-Deluxe/songs, Lizenz und Künstler stehen bei jedem Lied.'))),
       el('details',el('summary','Lichter der Box'),el('p.klein.leise','Die Lichter kann Stimmwerk nicht steuern, Ikarao gibt anderen Apps dafür keinen Zugang. Hat dein Gerät ein Lichtprogramm, das der Musik folgt, dann folgt es auch der Begleitung aus Stimmwerk.')),
       el('p.klein.leise',`Stimmwerk ${FASSUNG}${G?', '+G.geraetename():''}. Ins Internet geht die App, wenn du ein Lied oder den Katalog holst, und einmal am Tag, um nach einer neuen Fassung zu fragen. Handy und PC erreichen sie nur, solange du die Verbindung geöffnet hast. Deine Aufnahmen bleiben auf dem Gerät.`)))];
@@ -11547,7 +11547,7 @@ const Verlauf={
   },
   nimm(lauf,sekunden){
     if(!G||!lauf||!(sekunden>15))return;const g=D.geraet,z=g.zuletzt||{},s=z.spur&&g.spurstand||null,x={um:new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),d:heute(),sek:Math.round(sekunden),bild:z.lang,stufe:z.bremse,richtig:this.richtig(lauf),mik:Mikro.warHandy?'Handy':'',genau:this.genau(lauf)};
-    if(s)Object.assign(x,{leer:s.leer,fehlt:s.fehlt,filter:s.filter,ms:s.gefunden,rech:s.rechnen,ohr:s.ohr,hinter:s.hinter,pausen:s.pausen});else x.ton=z.ton;const l=g.verlauf=g.verlauf||[];l.push(x);while(l.length>10)l.shift();sichere();
+    if(s)Object.assign(x,{leer:s.leer,fehlt:s.fehlt,filter:s.filter,ms:s.gefunden,rech:s.rechnen,ohr:s.ohr,hinter:s.hinter,pausen:s.pausen});else x.ton=z.ton;const l=g.verlauf=g.verlauf||[];l.push(x);while(l.length>10)l.shift();sichere();Berichte.merke();
   },
   text(){return (D.geraet.verlauf||[]).map(x=>`  ${x.d} ${x.um}, ${x.sek} s: ${x.leer!=null?`Musik ${x.leer} Mal leer, ${x.fehlt} ms gefehlt, Filter ${x.filter??'?'} dB${x.ms!=null?`, ${x.ms} ms daneben`:''}${x.rech!=null?`, Rechnen ${Math.round(x.rech*100)} % und ${x.ohr==null?'?':Math.round(x.ohr*100)} %, ${x.hinter} ms hinterher${x.pausen?`, Filter ${x.pausen} Mal ausgesetzt`:''}`:''}`:`Musik live, ${x.ton??'?'} Aussetzer`}, Bild höchstens ${x.bild} ms, Stufe ${x.stufe}, ${x.richtig==null?'keine Noten':x.richtig+' % richtige Töne'}${x.genau?`, gehört ${x.genau.da} %${x.genau.zeit&&x.genau.zeitq>=30?`, ${Math.abs(x.genau.zeit)} ms ${x.genau.zeit>0?'zu spät':'zu früh'}, sonst wären es ${x.genau.zeitq} %`:''}${x.genau.cent!=null&&Math.abs(x.genau.cent)>=10?`, in der Mitte ${Math.abs(x.genau.cent)} Cent zu ${x.genau.cent>0?'hoch':'tief'}`:''}${x.genau.um?`, ${Math.abs(x.genau.um)} ${Math.abs(x.genau.um)===1?'Halbton':'Halbtöne'} ${x.genau.um>0?'höher':'tiefer'} gesungen, dort wären es ${x.genau.umq} %`:''}`:''}${x.mik?', ins Handy':''}`)}
 };
@@ -11591,7 +11591,7 @@ const Probelauf={
       const teil=(a,b)=>{const l=rahmen.filter(f=>f.t-t0>a&&f.t-t0<b);return l.length>20?l.filter(f=>f.m!==null).length/l.length:null},laut=(a,b)=>quantil(rahmen.filter(f=>f.t-t0>a&&f.t-t0<b).map(f=>f.pegel),.5)||0;
       m.falsch=+(teil(8,S_)??0).toFixed(2);const von=da===null?S_+1:da,s=teil(von,E-.3),lauter=laut(von,E-.3)/(laut(8,S_)+1e-6);m.einsatz=da===null?null:+(da-S_).toFixed(1);m.stimme=da===null||s==null||lauter<1.6?null:+s.toFixed(2);m.lauter=+lauter.toFixed(1);
     }finally{cancelAnimationFrame(bild);Mikro.hoerer.delete(h);Mikro.hoerer.delete(ohrhoerer);LiveStimme.aus();Mikro.stop();Klang.ruhe()}
-    const s=spur&&D.geraet.spurstand||{};Object.assign(m,{leer:spur?s.leer||0:Klang.aussetzer,fehlt:s.fehlt||0,gefunden:s.gefunden??null,rech:s.rechnen??null,ohr:s.ohr??null,hinter:s.hinter??null,lang:Math.round(lang*1000),spur,f:FASSUNG,d:heute()});D.geraet.probelauf=m;sichere();return m;
+    const s=spur&&D.geraet.spurstand||{};Object.assign(m,{leer:spur?s.leer||0:Klang.aussetzer,fehlt:s.fehlt||0,gefunden:s.gefunden??null,rech:s.rechnen??null,ohr:s.ohr??null,hinter:s.hinter??null,lang:Math.round(lang*1000),spur,f:FASSUNG,d:heute()});D.geraet.probelauf=m;sichere();Berichte.merke();return m;
   },
   text(){const m=D.geraet.probelauf;return m?`Probelauf ${m.f}, ${m.d}: Musik ${m.leer} Mal leer, ${m.fehlt} ms gefehlt${m.spur?'':' (live)'}, Filter ${m.filter??'keiner'} dB, ${m.gefunden??'?'} ms daneben, falsche Töne bei Stille ${Math.round(m.falsch*100)} %, Stimme ${m.stimme==null?'nicht gehört':Math.round(m.stimme*100)+' %'} (${m.lauter}-mal so laut${m.einsatz!=null?`, Einsatz nach ${m.einsatz} s`:''}), Effekte ${m.fx?m.fx.leer+' Mal leer':'aus'}, Bild höchstens ${m.lang} ms${m.rech!=null?`, Rechnen ${Math.round(m.rech*100)} % und ${m.ohr==null?'?':Math.round(m.ohr*100)} %, ${m.hinter} ms hinterher`:''}`:''},
   karte(){return G&&S.profil.eingerichtet&&(D.geraet.probelauf||{}).f!==FASSUNG?el('button.reihe.ohne.karteheute',{type:'button',onclick:()=>gehe('probelauf')},el('span',el('b','Probelauf machen'),el('span.leise.klein','Eine halbe Minute. Danach weißt du, ob auf der Box alles gut läuft.')),zeichen('weiter')):null}
@@ -11616,6 +11616,41 @@ SEITEN.probelauf=()=>{
   return el('div.stapel',kopfzeile('Probelauf',zurueckKnopf('Einstellungen','ich','einst')),feld,erg,el('div',los));
 };
 OBER.probelauf='ich';
+
+/* ---------- Berichte: Die Box schickt ihre Zahlen selbst, wenn Andre das eingerichtet hat ----------
+   Ohne Schlüssel geht nichts hinaus. Der Schlüssel liegt nur auf der Box, außerhalb der Sicherungen, und die Seite bekommt ihn nie zurück. */
+const Berichte={
+  uhr:0,wartet:null,
+  an(){return !!(G&&G.berichtAn&&G.berichtAn())},
+  /** Ein Lied oder ein Probelauf ist fertig. Gesendet wird ein paar Sekunden später, und nie, während jemand singt. */
+  merke(){if(this.an()){D.geraet.berichtoffen=true;sichere();this.plane(6)}},
+  plane(s){clearTimeout(this.uhr);this.uhr=setTimeout(()=>this.los(),s*1000)},
+  los(){if(!D.geraet.berichtoffen||!this.an())return;if(Mikro.an||document.body.classList.contains('voll')||this.wartet){this.plane(20);return}this.sende().catch(e=>{console.warn('Bericht',e.message);this.plane(900)})},
+  /** Fertig, wenn GitHub den Bericht angenommen hat. schluessel nur beim Einrichten. */
+  sende(schluessel=''){
+    if(!G||!G.berichtSenden)return Promise.reject(new Error('Das geht nur auf der Box, mit der neuen Fassung.'));if(this.wartet)return Promise.reject(new Error('Ich sende gerade. Versuch es gleich noch einmal.'));
+    const g=D.geraet;g.berichtoffen=false;
+    return new Promise((ja,nein)=>{
+      const ende=f=>{clearTimeout(u);this.wartet=null;if(f){g.berichtoffen=this.an();if(!schluessel)g.berichtfehler=f}else{g.berichtzeit=new Date().toISOString();delete g.berichtfehler}sichere();if(f)nein(new Error(f));else ja()},u=setTimeout(()=>ende('GitHub antwortet nicht.'),90000);
+      this.wartet=ende;G.berichtSenden(pruefText(),schluessel);
+    });
+  },
+  kommt(f){if(this.wartet)this.wartet(f)},
+  aus(){G.berichtAus();clearTimeout(this.uhr);const g=D.geraet;g.berichtoffen=false;delete g.berichtfehler;delete g.berichtzeit;sichere()},
+  stand(){const g=D.geraet;if(!this.an())return '';if(g.berichtfehler)return `Der letzte Bericht ging nicht hinaus: ${g.berichtfehler}`;return g.berichtzeit?`Zuletzt gesendet am ${new Date(g.berichtzeit).toLocaleString('de-DE',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})} Uhr.`:'Der erste Bericht kommt nach dem nächsten Lied.'},
+  karte(){return this.an()?el('div.eng',el('h3','Berichte an Claude'),el('p.leise','Nach jedem Lied legt die Box ihre Messwerte in dein privates GitHub-Repo. Lieder und Namen stehen nicht darin.'),el('p.leise',this.stand()),el('div.zeile',knopf('Jetzt senden',async()=>{melde('Ich sende');try{await this.sende();melde('Gesendet.')}catch(e){melde(e.message)}if(ort[0]==='ich')gehe('ich','einst')}),knopf('Nicht mehr senden',()=>{this.aus();gehe('ich','einst')}))):null}
+};
+Object.assign(Funk,{
+  berichtstand(){return {geht:!!(G&&G.berichtSenden),an:Berichte.an(),stand:Berichte.stand()}},
+  async berichtan({schluessel}){
+    const s=String(schluessel||'').trim();if(!/^github_pat_[A-Za-z0-9_]{20,240}$/.test(s))throw new Error('Das ist kein passender Schlüssel. Er beginnt mit github_pat_.');
+    // Das Handy wartet höchstens 15 Sekunden auf die Box.
+    await Promise.race([Berichte.sende(s),warte(12).then(()=>{throw new Error('GitHub braucht länger. Die Box versucht es weiter, schau in einer Minute noch einmal nach.')})]);return {ok:true};
+  },
+  berichtaus(){Berichte.aus();return {ok:true}}
+});
+Object.assign(Funk.erlaubt,{berichtstand:1,berichtan:1,berichtaus:1});
+setTimeout(()=>{if(G&&D.geraet.berichtoffen)Berichte.los()},25000);
 
 /* ---------- Deine Sprünge: welche Tonabstände sitzen, welche nicht ----------
    Nach jedem Lied misst Stimmwerk bei jedem Schritt von einem Ton zum nächsten, wie genau du ankommst. Daraus entsteht eine Übung nur für deine schwachen Abstände. */
@@ -11776,6 +11811,7 @@ window.vomGeraet=(was,w)=>{
   else if(was==='funk')Funk.annehmen(w);
   else if(was==='kabel'){if(kabelHoerer)kabelHoerer(w)}
   else if(was==='freimusik')Freimusik.kommt(w);
+  else if(was==='bericht')Berichte.kommt(w);
   else if(was==='neu')Neu.kommt(JSON.parse(w));
   else if(was==='katalog'){if(katalogDa){const f=katalogDa;katalogDa=null;f(w)}}
   else if(was==='sichtbar'){if(!w&&!nachVorn&&raeumeAuf){const z=ort;verlasse();if(['uebung','einrichten'].includes(z[0]))gehe(...z);else gehe('heute')}}

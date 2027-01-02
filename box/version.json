@@ -1,59 +1,57 @@
 {
- "code": 30,
- "name": "8.5.0",
+ "code": 31,
+ "name": "8.6.0",
  "text": [
-  "Berichte gehen mit zwei Fingertipps als Mail an dich selbst.",
-  "Lieder mit Glitzer, Glocken oder Schellen starten schneller.",
-  "Das Handy als Mikrofon hört dich sofort."
+  "Die Box kann ihre Berichte nach jedem Lied selbst senden. Einrichten geht am Handy."
  ],
  "von": {
+  "30": {
+   "datei": "30-31.neu",
+   "groesse": 2361077
+  },
   "29": {
-   "datei": "29-30.neu",
-   "groesse": 2283738
+   "datei": "29-31.neu",
+   "groesse": 2361074
   },
   "28": {
-   "datei": "28-30.neu",
-   "groesse": 2283743
+   "datei": "28-31.neu",
+   "groesse": 2361076
   },
   "27": {
-   "datei": "27-30.neu",
-   "groesse": 2283739
+   "datei": "27-31.neu",
+   "groesse": 2361073
   },
   "26": {
-   "datei": "26-30.neu",
-   "groesse": 2283739
+   "datei": "26-31.neu",
+   "groesse": 2361073
   },
   "25": {
-   "datei": "25-30.neu",
-   "groesse": 2283739
+   "datei": "25-31.neu",
+   "groesse": 2361072
   },
   "24": {
-   "datei": "24-30.neu",
-   "groesse": 2283738
+   "datei": "24-31.neu",
+   "groesse": 2361074
   },
   "23": {
-   "datei": "23-30.neu",
-   "groesse": 2283740
+   "datei": "23-31.neu",
+   "groesse": 2361074
   },
   "22": {
-   "datei": "22-30.neu",
-   "groesse": 2356326
+   "datei": "22-31.neu",
+   "groesse": 2361075
   },
   "21": {
-   "datei": "21-30.neu",
-   "groesse": 2356322
+   "datei": "21-31.neu",
+   "groesse": 2361078
   },
   "20": {
-   "datei": "20-30.neu",
-   "groesse": 2356327
+   "datei": "20-31.neu",
+   "groesse": 2361079
   },
   "19": {
-   "datei": "19-30.neu",
-   "groesse": 2356310
-  },
-  "18": {
-   "datei": "18-30.neu",
-   "groesse": 2356308
+   "datei": "19-31.neu",
+   "groesse": 2361060
   }
  }
 }
